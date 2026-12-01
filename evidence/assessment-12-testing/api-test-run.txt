@@ -1,0 +1,37 @@
+
+ RUN  v2.1.9 C:/Users/hp/Desktop/PropertySphere/apps/property-api
+
+applied 001_init.sql
+ ✓ test/security.test.ts > authentication > rejects missing/invalid tokens and bad credentials 576ms
+ ✓ test/security.test.ts > authentication > validates input with safe errors 376ms
+ ✓ test/security.test.ts > authentication > refresh rotates tokens, logout revokes, reuse revokes all sessions 466ms
+ ✓ test/security.test.ts > authentication > public registration cannot create admin/facility accounts
+ ✓ test/security.test.ts > resource-level authorization > owner cannot see or modify another owner's property 570ms
+ ✓ test/security.test.ts > resource-level authorization > broker only acts on assigned properties 534ms
+ ✓ test/security.test.ts > resource-level authorization > tenant cannot read another tenant's lease, rent, payments or application 767ms
+ ✓ test/security.test.ts > resource-level authorization > tenants cannot approve their own application or manage leases 633ms
+ ✓ test/security.test.ts > resource-level authorization > facility manager sees only assigned-property maintenance, and not leases/applications 759ms
+ ✓ test/security.test.ts > resource-level authorization > document access: only related parties; denials are audited 802ms
+ ✓ test/security.test.ts > payments & webhooks > idempotent payment creation; replay returns same payment; key reuse with different body rejected 710ms
+ ✓ test/security.test.ts > payments & webhooks > webhook: rejects bad signature, applies once, ignores duplicates, flags amount mismatch 751ms
+ ✓ test/security.test.ts > payments & webhooks > concurrent duplicate webhook deliveries apply money exactly once 771ms
+ ✓ test/security.test.ts > payments & webhooks > deposit payment moves deposit to held; e-sign webhook needs valid HMAC 773ms
+ ✓ test/security.test.ts > search > filters, paginates and does radius search; hides leased units 805ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > activates a signed lease from an approved application and builds rent schedule + deposit 810ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > application alone never creates a tenancy: lease cannot be created from unapproved application 563ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > cannot activate before contract steps are complete 611ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > rejects an overlapping active lease on the same unit; allows non-overlapping 927ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > DB exclusion constraint blocks overlap even if application code is bypassed 630ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > two simultaneous activations of competing leases: exactly one wins 987ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > duplicate / retried activation is idempotent: one lease, one schedule 681ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > two simultaneous applications by the same applicant: only one is stored 523ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > renewal starts the day after, is idempotent and needs its own signature + activation 598ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > failed activation leaves data valid (no schedule rows, lease unchanged) 567ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > expiry sweep expires ended leases and flags overdue rent (idempotent) 535ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > monthlyDueDates clamps to month end
+
+ Test Files  2 passed (2)
+      Tests  27 passed (27)
+   Start at  01:28:22
+   Duration  21.58s (transform 376ms, setup 0ms, collect 2.25s, tests 17.27s, environment 1ms, prepare 413ms)
+

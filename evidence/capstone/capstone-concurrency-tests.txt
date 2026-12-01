@@ -1,0 +1,12 @@
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > activates a signed lease from an approved application and builds rent schedule + deposit 810ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > application alone never creates a tenancy: lease cannot be created from unapproved application 563ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > cannot activate before contract steps are complete 611ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > rejects an overlapping active lease on the same unit; allows non-overlapping 927ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > DB exclusion constraint blocks overlap even if application code is bypassed 630ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > two simultaneous activations of competing leases: exactly one wins 987ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > duplicate / retried activation is idempotent: one lease, one schedule 681ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > two simultaneous applications by the same applicant: only one is stored 523ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > renewal starts the day after, is idempotent and needs its own signature + activation 598ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > failed activation leaves data valid (no schedule rows, lease unchanged) 567ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > expiry sweep expires ended leases and flags overdue rent (idempotent) 535ms
+ ✓ test/capstone.test.ts > capstone: no overlapping active leases / application != tenancy > monthlyDueDates clamps to month end

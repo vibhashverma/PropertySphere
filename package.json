@@ -1,0 +1,11 @@
+{
+  "name": "propertysphere",
+  "private": true,
+  "workspaces": ["apps/property-api"],
+  "scripts": {
+    "api:dev": "npm -w apps/property-api run dev",
+    "api:test": "npm -w apps/property-api test",
+    "db:migrate": "npm -w apps/property-api run migrate",
+    "db:seed": "npm -w apps/property-api run seed"
+  }
+}

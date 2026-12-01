@@ -1,0 +1,287 @@
+import { Router, type Request } from 'express';
+import crypto from 'node:crypto';
+import { z } from 'zod';
+import { pool, tx, type Q } from '../db/pool.js';
+import { HttpError, conflict, notFound, page, parse, uuid, wrap } from '../lib/http.js';
+import { audit, authenticate, me, propertyAccess, requireManage, requireRole } from '../lib/auth.js';
+
+const r = Router();
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+/** Scope SQL fragment: rows visible to a manager-type user via property relations. $1 = user id. */
+export function managerScope(role: string, propAlias = 'p') {
+  if (role === 'admin') return 'TRUE';
+  if (role === 'owner') return `${propAlias}.owner_id=$1`;
+  if (role === 'broker') return `EXISTS(SELECT 1 FROM property_brokers b WHERE b.property_id=${propAlias}.id AND b.broker_id=$1)`;
+  return 'FALSE';
+}
+
+// ---------------- Inquiries ----------------
+r.post('/listings/:id/inquiries', wrap(async (req, res) => {
+  const listingId = parse(uuid, req.params.id);
+  const b = parse(z.object({ name: z.string().min(1).max(120), email: z.string().email(), message: z.string().min(1).max(3000) }), req.body);
+  const l = (await pool.query("SELECT id FROM listings WHERE id=$1 AND status='published'", [listingId])).rows[0];
+  if (!l) throw notFound('Listing');
+  let tenantId: string | null = null;
+  try { // optional auth: attach tenant if a valid token is present
+    const h = req.headers.authorization;
+    if (h?.startsWith('Bearer ')) { const jwt = (await import('jsonwebtoken')).default; tenantId = (jwt.verify(h.slice(7), process.env.JWT_SECRET!) as any).id; }
+  } catch { /* anonymous */ }
+  const { rows } = await pool.query('INSERT INTO inquiries(listing_id,tenant_id,name,email,message) VALUES ($1,$2,$3,$4,$5) RETURNING id,status,created_at', [listingId, tenantId, b.name, b.email, b.message]);
+  res.status(201).json(rows[0]);
+}));
+
+r.get('/inquiries', authenticate, requireRole('owner', 'broker', 'admin'), wrap(async (req, res) => {
+  const { page: p, pageSize } = parse(page, req.query);
+  const { rows } = await pool.query(
+    `SELECT i.*, count(*) OVER() total FROM inquiries i JOIN listings l ON l.id=i.listing_id JOIN units u ON u.id=l.unit_id JOIN properties p ON p.id=u.property_id
+     WHERE ${managerScope(me(req).role)} ORDER BY i.created_at DESC LIMIT $2 OFFSET $3`, [me(req).id, pageSize, (p - 1) * pageSize]);
+  res.json({ data: rows.map(({ total, ...x }) => x), page: p, pageSize, total: Number(rows[0]?.total ?? 0) });
+}));
+
+// ---------------- Visits ----------------
+r.post('/listings/:id/visits', authenticate, requireRole('tenant'), wrap(async (req, res) => {
+  const listingId = parse(uuid, req.params.id);
+  const { scheduledAt } = parse(z.object({ scheduledAt: z.string().datetime() }), req.body);
+  if (new Date(scheduledAt) <= new Date()) throw new HttpError(400, 'validation_error', 'Visit must be in the future');
+  if (!(await pool.query("SELECT 1 FROM listings WHERE id=$1 AND status='published'", [listingId])).rows[0]) throw notFound('Listing');
+  const { rows } = await pool.query('INSERT INTO visits(listing_id,tenant_id,scheduled_at) VALUES ($1,$2,$3) RETURNING *', [listingId, me(req).id, scheduledAt]);
+  res.status(201).json(rows[0]);
+}));
+r.get('/visits', authenticate, wrap(async (req, res) => {
+  const u = me(req);
+  const sql = u.role === 'tenant'
+    ? 'SELECT v.* FROM visits v WHERE v.tenant_id=$1 ORDER BY scheduled_at DESC LIMIT 100'
+    : `SELECT v.* FROM visits v JOIN listings l ON l.id=v.listing_id JOIN units un ON un.id=l.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY scheduled_at DESC LIMIT 100`;
+  res.json((await pool.query(sql, [u.id])).rows);
+}));
+const VISIT_NEXT: Record<string, string[]> = { requested: ['confirmed', 'cancelled'], confirmed: ['completed', 'cancelled'], completed: [], cancelled: [] };
+r.post('/visits/:id/status', authenticate, wrap(async (req, res) => {
+  const id = parse(uuid, req.params.id); const { to } = parse(z.object({ to: z.enum(['confirmed', 'completed', 'cancelled']) }), req.body);
+  const v = (await pool.query('SELECT v.*, l.unit_id FROM visits v JOIN listings l ON l.id=v.listing_id WHERE v.id=$1', [id])).rows[0];
+  if (!v) throw notFound('Visit');
+  const u = me(req);
+  if (u.role === 'tenant') { if (v.tenant_id !== u.id || to !== 'cancelled') throw notFound('Visit'); }
+  else await requireManage(pool, u, v.unit_id);
+  if (!VISIT_NEXT[v.status].includes(to)) throw conflict('invalid_transition', `Cannot go from ${v.status} to ${to}`);
+  res.json((await pool.query('UPDATE visits SET status=$2 WHERE id=$1 RETURNING *', [id, to])).rows[0]);
+}));
+
+// ---------------- Applications ----------------
+r.post('/applications', authenticate, requireRole('tenant'), wrap(async (req, res) => {
+  const b = parse(z.object({ unitId: uuid, desiredStart: date, desiredEnd: date, monthlyIncome: z.number().min(0), occupants: z.number().int().min(1).max(20).default(1) }), req.body);
+  if (b.desiredEnd <= b.desiredStart) throw new HttpError(400, 'validation_error', 'desiredEnd must be after desiredStart');
+  const row = await tx(async (c) => {
+    const l = (await c.query("SELECT id FROM listings WHERE unit_id=$1 AND status='published'", [b.unitId])).rows[0];
+    if (!l) throw new HttpError(409, 'unit_not_available', 'Unit has no published listing');
+    const ins = await c.query( // partial unique index (unit_id, applicant_id) makes duplicates impossible even under races
+      `INSERT INTO applications(unit_id,listing_id,applicant_id,desired_start,desired_end,monthly_income,occupants) VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT DO NOTHING RETURNING *`, [b.unitId, l.id, me(req).id, b.desiredStart, b.desiredEnd, b.monthlyIncome, b.occupants]);
+    if (!ins.rows[0]) throw conflict('duplicate_application', 'You already have an open application for this unit');
+    await c.query('INSERT INTO application_history(application_id,actor_id,to_status) VALUES ($1,$2,$3)', [ins.rows[0].id, me(req).id, 'submitted']);
+    return ins.rows[0];
+  });
+  res.status(201).json(row);
+}));
+r.get('/applications', authenticate, wrap(async (req, res) => {
+  const u = me(req);
+  const sql = u.role === 'tenant'
+    ? 'SELECT a.* FROM applications a WHERE a.applicant_id=$1 ORDER BY a.created_at DESC LIMIT 100'
+    : `SELECT a.* FROM applications a JOIN units un ON un.id=a.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY a.created_at DESC LIMIT 100`;
+  res.json((await pool.query(sql, [u.id])).rows);
+}));
+const APP_NEXT: Record<string, string[]> = { submitted: ['under_review', 'withdrawn'], under_review: ['approved', 'rejected', 'withdrawn'], approved: ['withdrawn'], rejected: [], withdrawn: [] };
+r.post('/applications/:id/transition', authenticate, wrap(async (req, res) => {
+  const id = parse(uuid, req.params.id);
+  const { to, reason } = parse(z.object({ to: z.enum(['under_review', 'approved', 'rejected', 'withdrawn']), reason: z.string().max(1000).optional() }), req.body);
+  const u = me(req);
+  const out = await tx(async (c) => {
+    const a = (await c.query('SELECT * FROM applications WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    if (!a) throw notFound('Application');
+    if (u.role === 'tenant') { if (a.applicant_id !== u.id || to !== 'withdrawn') throw notFound('Application'); }
+    else await requireManage(c, u, a.unit_id);
+    if (!APP_NEXT[a.status].includes(to)) throw conflict('invalid_transition', `Cannot go from ${a.status} to ${to}`);
+    if (to === 'rejected' && !reason) throw new HttpError(400, 'validation_error', 'A reason is required to reject');
+    if (to === 'withdrawn' && a.status === 'approved' && (await c.query("SELECT 1 FROM leases WHERE application_id=$1 AND status='active'", [id])).rows[0])
+      throw conflict('lease_active', 'Application already has an active lease');
+    const up = await c.query('UPDATE applications SET status=$2, decision_reason=COALESCE($3,decision_reason), reviewed_by=CASE WHEN $4 THEN $5::uuid ELSE reviewed_by END WHERE id=$1 RETURNING *',
+      [id, to, reason ?? null, u.role !== 'tenant', u.id]);
+    await c.query('INSERT INTO application_history(application_id,actor_id,from_status,to_status,reason) VALUES ($1,$2,$3,$4,$5)', [id, u.id, a.status, to, reason ?? null]);
+    await audit(c, req, `application.${to}`, 'application', id, { from: a.status });
+    return up.rows[0];
+  });
+  res.json(out);
+}));
+
+// ---------------- Leases ----------------
+async function leaseWithAccess(db: Q, req: Request, id: string, mode: 'manage' | 'read') {
+  const l = (await db.query('SELECT * FROM leases WHERE id=$1', [id])).rows[0];
+  const u = me(req);
+  if (!l) throw notFound('Lease');
+  if (u.role === 'tenant') { if (mode === 'manage' || l.tenant_id !== u.id) throw notFound('Lease'); }
+  else await requireManage(db, u, l.unit_id);
+  return l;
+}
+const leaseEvent = (c: Q, id: string, actor: string | null, from: string | null, to: string, reason?: string) =>
+  c.query('INSERT INTO lease_history(lease_id,actor_id,from_status,to_status,reason) VALUES ($1,$2,$3,$4,$5)', [id, actor, from, to, reason ?? null]);
+
+// Lease is prepared ONLY from an approved application. A lease in 'draft' is NOT a tenancy.
+r.post('/leases', authenticate, requireRole('owner', 'broker', 'admin'), wrap(async (req, res) => {
+  const { applicationId } = parse(z.object({ applicationId: uuid }), req.body);
+  const lease = await tx(async (c) => {
+    const a = (await c.query('SELECT * FROM applications WHERE id=$1 FOR UPDATE', [applicationId])).rows[0];
+    if (!a) throw notFound('Application');
+    await requireManage(c, me(req), a.unit_id);
+    if (a.status !== 'approved') throw conflict('application_not_approved', 'Application must be approved before lease preparation');
+    const lst = (await c.query('SELECT monthly_rent, deposit_amount FROM listings WHERE id=$1', [a.listing_id])).rows[0];
+    const ins = await c.query(
+      `INSERT INTO leases(unit_id,application_id,tenant_id,start_date,end_date,monthly_rent,deposit_amount) VALUES ($1,$2,$3,$4,$5,$6,$7)
+       ON CONFLICT (application_id) DO NOTHING RETURNING *`,
+      [a.unit_id, a.id, a.applicant_id, a.desired_start, a.desired_end, lst.monthly_rent, lst.deposit_amount]);
+    if (!ins.rows[0]) return (await c.query('SELECT * FROM leases WHERE application_id=$1', [applicationId])).rows[0]; // idempotent retry
+    await leaseEvent(c, ins.rows[0].id, me(req).id, null, 'draft');
+    await audit(c, req, 'lease.create', 'lease', ins.rows[0].id);
+    return ins.rows[0];
+  });
+  res.status(201).json(lease);
+}));
+
+r.get('/leases', authenticate, wrap(async (req, res) => {
+  const u = me(req);
+  const sql = u.role === 'tenant'
+    ? 'SELECT l.* FROM leases l WHERE l.tenant_id=$1 ORDER BY l.created_at DESC LIMIT 100'
+    : `SELECT l.* FROM leases l JOIN units un ON un.id=l.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY l.created_at DESC LIMIT 100`;
+  res.json((await pool.query(sql, [u.id])).rows);
+}));
+r.get('/leases/:id', authenticate, wrap(async (req, res) => {
+  const l = await leaseWithAccess(pool, req, parse(uuid, req.params.id), 'read');
+  const history = (await pool.query('SELECT * FROM lease_history WHERE lease_id=$1 ORDER BY id', [l.id])).rows;
+  res.json({ ...l, history });
+}));
+
+// Contract step 1: send to e-signature SANDBOX (simulated; NOT legally binding).
+r.post('/leases/:id/send-for-signature', authenticate, wrap(async (req, res) => {
+  const id = parse(uuid, req.params.id);
+  const out = await tx(async (c) => {
+    await leaseWithAccess(c, req, id, 'manage');
+    const l = (await c.query('SELECT * FROM leases WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    if (l.status === 'pending_signature') return l; // idempotent
+    if (l.status !== 'draft') throw conflict('invalid_transition', `Lease is ${l.status}`);
+    const up = (await c.query("UPDATE leases SET status='pending_signature', signature_status='sent' WHERE id=$1 RETURNING *", [id])).rows[0];
+    await leaseEvent(c, id, me(req).id, 'draft', 'pending_signature', 'sandbox e-signature requested');
+    return up;
+  });
+  res.json(out);
+}));
+
+// Contract step 2: sandbox e-signature webhook (HMAC-verified, duplicate-safe).
+export function verifyHmac(raw: Buffer | undefined, sig: string | undefined) {
+  if (!raw || !sig) return false;
+  const exp = crypto.createHmac('sha256', process.env.WEBHOOK_SECRET!).update(raw).digest('hex');
+  const a = Buffer.from(exp), b = Buffer.from(sig);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+r.post('/webhooks/esign', wrap(async (req, res) => {
+  if (!verifyHmac((req as any).rawBody, req.headers['x-signature'] as string)) throw new HttpError(401, 'bad_signature', 'Invalid webhook signature');
+  const b = parse(z.object({ eventId: z.string().min(1).max(100), leaseId: uuid, status: z.enum(['signed', 'declined']) }), req.body);
+  const dup = await tx(async (c) => {
+    const ev = await c.query("INSERT INTO webhook_events(provider,event_id,payload) VALUES ('esign',$1,$2) ON CONFLICT DO NOTHING RETURNING 1", [b.eventId, JSON.stringify(b)]);
+    if (!ev.rows[0]) return true;
+    const l = (await c.query('SELECT status FROM leases WHERE id=$1 FOR UPDATE', [b.leaseId])).rows[0];
+    if (!l || l.status !== 'pending_signature') throw conflict('invalid_state', 'Lease not awaiting signature');
+    await c.query('UPDATE leases SET signature_status=$2 WHERE id=$1', [b.leaseId, b.status]);
+    await leaseEvent(c, b.leaseId, null, 'pending_signature', 'pending_signature', `sandbox signature ${b.status}`);
+    return false;
+  });
+  res.status(200).json({ received: true, duplicate: dup });
+}));
+
+function monthlyDueDates(start: string, end: string): string[] {
+  const [y, m, d] = start.split('-').map(Number); const out: string[] = [];
+  for (let i = 0; ; i++) {
+    const t = new Date(Date.UTC(y, m - 1 + i, 1)); const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+    const due = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), Math.min(d, last))).toISOString().slice(0, 10);
+    if (due > end) break; out.push(due);
+  }
+  return out;
+}
+export { monthlyDueDates };
+
+/**
+ * CAPSTONE: concurrency-safe activation.
+ * Locks the unit row (serializes activations per unit), re-checks every precondition inside the txn,
+ * then relies on the GiST exclusion constraint as a final backstop. Repeated calls on an already-active lease are no-ops.
+ */
+r.post('/leases/:id/activate', authenticate, wrap(async (req, res) => {
+  const id = parse(uuid, req.params.id);
+  const out = await tx(async (c) => {
+    const pre = (await c.query('SELECT unit_id FROM leases WHERE id=$1', [id])).rows[0];
+    if (!pre) throw notFound('Lease');
+    await requireManage(c, me(req), pre.unit_id);
+    await c.query('SELECT id FROM units WHERE id=$1 FOR UPDATE', [pre.unit_id]);
+    const l = (await c.query('SELECT * FROM leases WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    if (l.status === 'active') return { lease: l, replay: true };
+    if (l.status !== 'pending_signature') throw conflict('contract_incomplete', `Lease is ${l.status}; send it for signature first`);
+    if (l.signature_status !== 'signed') throw conflict('contract_incomplete', 'Contract signature step is not complete');
+    const a = (await c.query('SELECT status FROM applications WHERE id=$1', [l.application_id])).rows[0];
+    if (!l.renewed_from && (!a || a.status !== 'approved')) throw conflict('application_not_approved', 'Application is not approved');
+    const ov = (await c.query(
+      `SELECT id FROM leases WHERE unit_id=$1 AND status='active' AND id<>$2 AND daterange(start_date,end_date,'[]') && daterange($3::date,$4::date,'[]') LIMIT 1`,
+      [l.unit_id, id, l.start_date, l.end_date])).rows[0];
+    if (ov) throw conflict('lease_overlap', 'Unit already has an overlapping active lease');
+    const up = (await c.query("UPDATE leases SET status='active', activated_at=now() WHERE id=$1 RETURNING *", [id])).rows[0];
+    for (const d of monthlyDueDates(l.start_date, l.end_date))
+      await c.query('INSERT INTO rent_schedules(lease_id,due_date,amount) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id, d, l.monthly_rent]);
+    if (Number(l.deposit_amount) > 0) await c.query('INSERT INTO deposits(lease_id,amount) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, l.deposit_amount]);
+    await leaseEvent(c, id, me(req).id, 'pending_signature', 'active');
+    await audit(c, req, 'lease.activate', 'lease', id);
+    return { lease: up, replay: false };
+  });
+  res.status(out.replay ? 200 : 201).json({ ...out.lease, replay: out.replay });
+}));
+
+// Renewal: creates a NEW draft lease starting the day after the current end. Must go through signature + activation again.
+r.post('/leases/:id/renew', authenticate, wrap(async (req, res) => {
+  const id = parse(uuid, req.params.id); const { newEndDate } = parse(z.object({ newEndDate: date, monthlyRent: z.number().positive().optional() }), req.body);
+  const body = req.body as { monthlyRent?: number };
+  const out = await tx(async (c) => {
+    const l = await leaseWithAccess(c, req, id, 'manage');
+    if (l.status !== 'active') throw conflict('invalid_state', 'Only active leases can be renewed');
+    const start = new Date(new Date(l.end_date + 'T00:00:00Z').getTime() + 86400000).toISOString().slice(0, 10);
+    if (newEndDate <= start) throw new HttpError(400, 'validation_error', 'newEndDate must be after the renewal start');
+    const ex = (await c.query('SELECT * FROM leases WHERE renewed_from=$1', [id])).rows[0];
+    if (ex) return ex; // idempotent
+    const ins = (await c.query(
+      'INSERT INTO leases(unit_id,tenant_id,start_date,end_date,monthly_rent,deposit_amount,renewed_from) VALUES ($1,$2,$3,$4,$5,0,$6) RETURNING *',
+      [l.unit_id, l.tenant_id, start, newEndDate, body.monthlyRent ?? l.monthly_rent, id])).rows[0];
+    await leaseEvent(c, ins.id, me(req).id, null, 'draft', 'renewal');
+    await audit(c, req, 'lease.renew', 'lease', ins.id, { from: id });
+    return ins;
+  });
+  res.status(201).json(out);
+}));
+
+r.post('/leases/:id/terminate', authenticate, wrap(async (req, res) => {
+  const id = parse(uuid, req.params.id); const { reason } = parse(z.object({ reason: z.string().min(1).max(500) }), req.body);
+  const out = await tx(async (c) => {
+    await leaseWithAccess(c, req, id, 'manage');
+    const l = (await c.query('SELECT * FROM leases WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    if (!['active', 'draft', 'pending_signature'].includes(l.status)) throw conflict('invalid_transition', `Lease is ${l.status}`);
+    const up = (await c.query("UPDATE leases SET status='terminated' WHERE id=$1 RETURNING *", [id])).rows[0];
+    await leaseEvent(c, id, me(req).id, l.status, 'terminated', reason);
+    await audit(c, req, 'lease.terminate', 'lease', id);
+    return up;
+  });
+  res.json(out);
+}));
+
+/** Periodic sweep (worker/cron/admin): expire ended leases, mark overdue rent. Idempotent. */
+export async function runSweep(db: Q = pool) {
+  const exp = await db.query("UPDATE leases SET status='expired' WHERE status='active' AND end_date < current_date RETURNING id");
+  for (const x of exp.rows) await leaseEvent(db, x.id, null, 'active', 'expired', 'end date passed');
+  const od = await db.query("UPDATE rent_schedules rs SET status='overdue' FROM leases l WHERE rs.lease_id=l.id AND l.status IN ('active','expired') AND rs.status IN ('due','partial') AND rs.due_date < current_date RETURNING rs.id");
+  return { expiredLeases: exp.rowCount, overdueRent: od.rowCount };
+}
+r.post('/admin/jobs/sweep', authenticate, requireRole('admin'), wrap(async (_req, res) => { res.json(await runSweep()); }));
+export { propertyAccess };
+export default r;
