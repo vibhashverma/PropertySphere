@@ -1,0 +1,4 @@
+points=100000 radius_km=300.0 matches=62
+correctness: bbox-prefilter == brute-force -> True
+brute-force haversine: 205 ms | bbox prefilter + haversine: 20 ms | speedup x10.0
+occupancy: 500 units / 50,000 leases -> 38 ms
