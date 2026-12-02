@@ -41,8 +41,7 @@ PURPOSE = {
 
 def psql(q: str) -> str:
     env = os.environ.copy()
-    env["PGPASSWORD"] = env.get("PGPASSWORD", "ps_dev_pw_change_me")
-    return subprocess.run(["psql", "-U", "propertysphere", "-h", "localhost", "-d", "propertysphere", "-Atc", q], capture_output=True, text=True, env=env, check=True).stdout.strip()
+    return subprocess.run(["psql", "-w", "-U", "propertysphere", "-h", "localhost", "-d", "propertysphere", "-Atc", q], capture_output=True, text=True, env=env, check=True).stdout.strip()
 
 
 def main():

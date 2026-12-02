@@ -76,11 +76,10 @@ def dataflow():
 # --------------------------------------------------------------------------------------------- ER (from the real database)
 def er():
     env = os.environ.copy()
-    env["PGPASSWORD"] = env.get("PGPASSWORD", "ps_dev_pw_change_me")
     q = """select json_agg(json_build_object('t', c.relname, 'ref', r.relname)) from pg_constraint k
            join pg_class c on c.oid=k.conrelid join pg_class r on r.oid=k.confrelid join pg_namespace n on n.oid=c.relnamespace
            where k.contype='f' and n.nspname='public'"""
-    out = subprocess.run(["psql", "-U", "propertysphere", "-h", "localhost", "-d", "propertysphere", "-Atc", q], capture_output=True, text=True, env=env, check=True).stdout.strip()
+    out = subprocess.run(["psql", "-w", "-U", "propertysphere", "-h", "localhost", "-d", "propertysphere", "-Atc", q], capture_output=True, text=True, env=env, check=True).stdout.strip()
     fks = {(d["t"], d["ref"]) for d in json.loads(out)}
     cw, ch, gx, gy = 196, 96, 36, 40
     grid = {
