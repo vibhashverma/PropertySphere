@@ -8,5 +8,5 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL ?? process.env.DATABASE
 process.env.NODE_ENV = 'test';
 
 export default defineConfig({
-  test: { globalSetup: ['./test/globalSetup.ts'], fileParallelism: false, testTimeout: 20000, hookTimeout: 20000, env: { NODE_ENV: 'test', DATABASE_URL: process.env.DATABASE_URL!, JWT_SECRET: process.env.JWT_SECRET!, WEBHOOK_SECRET: process.env.WEBHOOK_SECRET! } },
+  test: { globalSetup: ['./test/globalSetup.ts'], fileParallelism: false, testTimeout: 20000, hookTimeout: 20000, env: { NODE_ENV: 'test', SANDBOX_ENABLED: 'true', DATABASE_URL: process.env.DATABASE_URL!, JWT_SECRET: process.env.JWT_SECRET!, WEBHOOK_SECRET: process.env.WEBHOOK_SECRET! } },
 });

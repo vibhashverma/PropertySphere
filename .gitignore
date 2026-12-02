@@ -7,3 +7,7 @@ __pycache__
 .venv
 storage/
 coverage
+test-results
+playwright-report
+next-env.d.ts
+tsconfig.tsbuildinfo

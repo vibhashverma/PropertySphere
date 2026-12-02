@@ -58,6 +58,12 @@ async function assign(req: any, res: any, table: string, col: string, role: stri
 r.post('/properties/:id/brokers', authenticate, wrap((q, s) => assign(q, s, 'property_brokers', 'broker_id', 'broker')));
 r.post('/properties/:id/facility-managers', authenticate, wrap((q, s) => assign(q, s, 'property_facility_managers', 'manager_id', 'facility_manager')));
 
+r.get('/properties/:id/facility-managers', authenticate, wrap(async (req, res) => {
+  const id = parse(uuid, req.params.id); const a = await propertyAccess(pool, me(req), id);
+  if (!a || a === 'broker') throw notFound('Property');
+  res.json((await pool.query('SELECT u.id,u.full_name FROM property_facility_managers f JOIN users u ON u.id=f.manager_id WHERE f.property_id=$1', [id])).rows);
+}));
+
 const unitSchema = z.object({
   unitNumber: z.string().min(1).max(40), bedrooms: z.number().int().min(0).max(20), bathrooms: z.number().min(0).max(20),
   areaSqft: z.number().int().positive().optional(), amenities: z.array(z.string().max(40)).max(30).default([]),
@@ -163,6 +169,16 @@ r.get('/listings/:id', wrap(async (req, res) => {
      FROM listings l JOIN units u ON u.id=l.unit_id JOIN properties p ON p.id=u.property_id WHERE l.id=$1 AND l.status='published'`, [id]);
   if (!rows[0]) throw notFound('Listing');
   res.json(rows[0]);
+}));
+// Management view: all listings (any status) for properties the caller manages.
+r.get('/manage/listings', authenticate, wrap(async (req, res) => {
+  const u = me(req);
+  const scope = u.role === 'admin' ? 'TRUE' : u.role === 'owner' ? 'p.owner_id=$1'
+    : u.role === 'broker' ? 'EXISTS(SELECT 1 FROM property_brokers b WHERE b.property_id=p.id AND b.broker_id=$1)' : 'FALSE';
+  const { rows } = await pool.query(
+    `SELECT l.*, un.unit_number, p.name AS property_name FROM listings l JOIN units un ON un.id=l.unit_id JOIN properties p ON p.id=un.property_id
+     WHERE ${scope} ORDER BY l.created_at DESC LIMIT 200`, scope.includes('$1') ? [u.id] : []);
+  res.json(rows);
 }));
 r.get('/listings/:id/history', authenticate, wrap(async (req, res) => {
   const id = parse(uuid, req.params.id);

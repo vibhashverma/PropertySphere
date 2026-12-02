@@ -101,8 +101,8 @@ r.post('/maintenance', authenticate, requireRole('tenant'), wrap(async (req, res
 
 r.get('/maintenance', authenticate, wrap(async (req, res) => {
   const u = me(req);
-  const base = 'SELECT m.* FROM maintenance_requests m JOIN units un ON un.id=m.unit_id JOIN properties p ON p.id=un.property_id WHERE ';
-  const sql = u.role === 'tenant' ? 'SELECT m.* FROM maintenance_requests m WHERE m.tenant_id=$1 ORDER BY created_at DESC LIMIT 100'
+  const base = 'SELECT m.*, un.unit_number, p.name AS property_name, p.id AS property_id FROM maintenance_requests m JOIN units un ON un.id=m.unit_id JOIN properties p ON p.id=un.property_id WHERE ';
+  const sql = u.role === 'tenant' ? 'SELECT m.*, un.unit_number, p.name AS property_name FROM maintenance_requests m JOIN units un ON un.id=m.unit_id JOIN properties p ON p.id=un.property_id WHERE m.tenant_id=$1 ORDER BY m.created_at DESC LIMIT 100'
     : u.role === 'facility_manager' ? `${base} EXISTS(SELECT 1 FROM property_facility_managers f WHERE f.property_id=p.id AND f.manager_id=$1) ORDER BY m.created_at DESC LIMIT 100`
     : `${base} ${managerScope(u.role)} ORDER BY m.created_at DESC LIMIT 100`;
   res.json((await pool.query(sql, [u.id])).rows);

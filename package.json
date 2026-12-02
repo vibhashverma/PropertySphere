@@ -1,7 +1,7 @@
 {
   "name": "propertysphere",
   "private": true,
-  "workspaces": ["apps/property-api"],
+  "workspaces": ["apps/property-api", "apps/web"],
   "scripts": {
     "api:dev": "npm -w apps/property-api run dev",
     "api:test": "npm -w apps/property-api test",

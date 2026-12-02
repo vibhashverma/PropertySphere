@@ -51,8 +51,8 @@ r.post('/listings/:id/visits', authenticate, requireRole('tenant'), wrap(async (
 r.get('/visits', authenticate, wrap(async (req, res) => {
   const u = me(req);
   const sql = u.role === 'tenant'
-    ? 'SELECT v.* FROM visits v WHERE v.tenant_id=$1 ORDER BY scheduled_at DESC LIMIT 100'
-    : `SELECT v.* FROM visits v JOIN listings l ON l.id=v.listing_id JOIN units un ON un.id=l.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY scheduled_at DESC LIMIT 100`;
+    ? 'SELECT v.*, l.title AS listing_title FROM visits v JOIN listings l ON l.id=v.listing_id WHERE v.tenant_id=$1 ORDER BY scheduled_at DESC LIMIT 100'
+    : `SELECT v.*, l.title AS listing_title, us.full_name AS tenant_name FROM visits v JOIN users us ON us.id=v.tenant_id JOIN listings l ON l.id=v.listing_id JOIN units un ON un.id=l.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY scheduled_at DESC LIMIT 100`;
   res.json((await pool.query(sql, [u.id])).rows);
 }));
 const VISIT_NEXT: Record<string, string[]> = { requested: ['confirmed', 'cancelled'], confirmed: ['completed', 'cancelled'], completed: [], cancelled: [] };
@@ -86,8 +86,8 @@ r.post('/applications', authenticate, requireRole('tenant'), wrap(async (req, re
 r.get('/applications', authenticate, wrap(async (req, res) => {
   const u = me(req);
   const sql = u.role === 'tenant'
-    ? 'SELECT a.* FROM applications a WHERE a.applicant_id=$1 ORDER BY a.created_at DESC LIMIT 100'
-    : `SELECT a.* FROM applications a JOIN units un ON un.id=a.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY a.created_at DESC LIMIT 100`;
+    ? 'SELECT a.*, un.unit_number, p.name AS property_name FROM applications a JOIN units un ON un.id=a.unit_id JOIN properties p ON p.id=un.property_id WHERE a.applicant_id=$1 ORDER BY a.created_at DESC LIMIT 100'
+    : `SELECT a.*, un.unit_number, p.name AS property_name, us.full_name AS applicant_name FROM applications a JOIN users us ON us.id=a.applicant_id JOIN units un ON un.id=a.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY a.created_at DESC LIMIT 100`;
   res.json((await pool.query(sql, [u.id])).rows);
 }));
 const APP_NEXT: Record<string, string[]> = { submitted: ['under_review', 'withdrawn'], under_review: ['approved', 'rejected', 'withdrawn'], approved: ['withdrawn'], rejected: [], withdrawn: [] };
@@ -149,8 +149,8 @@ r.post('/leases', authenticate, requireRole('owner', 'broker', 'admin'), wrap(as
 r.get('/leases', authenticate, wrap(async (req, res) => {
   const u = me(req);
   const sql = u.role === 'tenant'
-    ? 'SELECT l.* FROM leases l WHERE l.tenant_id=$1 ORDER BY l.created_at DESC LIMIT 100'
-    : `SELECT l.* FROM leases l JOIN units un ON un.id=l.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY l.created_at DESC LIMIT 100`;
+    ? 'SELECT l.*, un.unit_number, p.name AS property_name FROM leases l JOIN units un ON un.id=l.unit_id JOIN properties p ON p.id=un.property_id WHERE l.tenant_id=$1 ORDER BY l.created_at DESC LIMIT 100'
+    : `SELECT l.*, un.unit_number, p.name AS property_name, us.full_name AS tenant_name FROM leases l JOIN users us ON us.id=l.tenant_id JOIN units un ON un.id=l.unit_id JOIN properties p ON p.id=un.property_id WHERE ${managerScope(u.role)} ORDER BY l.created_at DESC LIMIT 100`;
   res.json((await pool.query(sql, [u.id])).rows);
 }));
 r.get('/leases/:id', authenticate, wrap(async (req, res) => {

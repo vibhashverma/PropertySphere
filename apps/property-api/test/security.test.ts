@@ -175,3 +175,25 @@ describe('search', () => {
     expect((await api().get(`${API}/listings?city=austin`)).body.total).toBe(0);
   });
 });
+
+describe('sandbox helpers (UI stand-ins for providers)', () => {
+  it('tenant on the lease can sign and settle; others cannot; hidden when disabled', async () => {
+    const o = await makeUser('owner'), t = await makeUser('tenant'), t2 = await makeUser('tenant');
+    const s = await seedListing(o);
+    const a = await api().post(`${API}/applications`).set(auth(t)).send({ unitId: s.unitId, desiredStart: '2027-01-01', desiredEnd: '2027-03-31', monthlyIncome: 5000 });
+    for (const to of ['under_review', 'approved']) await api().post(`${API}/applications/${a.body.id}/transition`).set(auth(o)).send({ to });
+    const lease = (await api().post(`${API}/leases`).set(auth(o)).send({ applicationId: a.body.id })).body;
+    await api().post(`${API}/leases/${lease.id}/send-for-signature`).set(auth(o));
+    expect((await api().post(`${API}/sandbox/esign/${lease.id}/sign`).set(auth(t2))).status).toBe(404);
+    expect((await api().post(`${API}/sandbox/esign/${lease.id}/sign`).set(auth(t))).body.received).toBe(true);
+    expect((await api().post(`${API}/sandbox/esign/${lease.id}/sign`).set(auth(t))).body.duplicate).toBe(true);
+    expect((await api().post(`${API}/leases/${lease.id}/activate`).set(auth(o))).status).toBe(201);
+    const sched = (await api().get(`${API}/leases/${lease.id}/rent-schedule`).set(auth(t))).body;
+    const p = (await api().post(`${API}/payments`).set(auth(t)).set('Idempotency-Key', 'sb1').send({ kind: 'rent', leaseId: lease.id, scheduleId: sched[0].id, amount: 1500 })).body;
+    expect((await api().post(`${API}/sandbox/payments/${p.provider_ref}/settle`).set(auth(t2))).status).toBe(404);
+    expect((await api().post(`${API}/sandbox/payments/${p.provider_ref}/settle`).set(auth(t))).body.result).toBe('applied');
+    process.env.SANDBOX_ENABLED = 'false';
+    expect((await api().post(`${API}/sandbox/payments/${p.provider_ref}/settle`).set(auth(t))).status).toBe(404);
+    process.env.SANDBOX_ENABLED = 'true';
+  });
+});
