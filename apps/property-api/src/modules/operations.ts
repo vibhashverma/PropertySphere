@@ -165,7 +165,7 @@ r.post('/maintenance/:id/status', authenticate, wrap(async (req, res) => {
 // ---------------- Documents (local-disk storage adapter; swap for S3-compatible in prod) ----------------
 const STORAGE = path.resolve(process.env.STORAGE_DIR ?? path.join(process.cwd(), 'storage'));
 async function entityAccess(db: Q, u: AuthUser, type: string, entityId: string): Promise<boolean> {
-  let unitId: string | null = null, owner: string | null = null;
+  let unitId: string, owner: string;
   if (type === 'application') { const a = (await db.query('SELECT unit_id,applicant_id FROM applications WHERE id=$1', [entityId])).rows[0]; if (!a) return false; unitId = a.unit_id; owner = a.applicant_id; }
   else if (type === 'lease') { const a = (await db.query('SELECT unit_id,tenant_id FROM leases WHERE id=$1', [entityId])).rows[0]; if (!a) return false; unitId = a.unit_id; owner = a.tenant_id; }
   else { const a = (await db.query('SELECT unit_id,tenant_id FROM maintenance_requests WHERE id=$1', [entityId])).rows[0]; if (!a) return false; unitId = a.unit_id; owner = a.tenant_id; }

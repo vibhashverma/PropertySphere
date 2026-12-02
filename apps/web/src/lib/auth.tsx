@@ -16,8 +16,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     const sync = () => setUser(session.get()?.user ?? null);
+    // Hydrate from localStorage after mount (SSR renders logged-out); this one-time sync is intentional.
+    /* eslint-disable react-hooks/set-state-in-effect */
     sync();
     setReady(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
     window.addEventListener('ps-session', sync);
     window.addEventListener('storage', sync);
     return () => { window.removeEventListener('ps-session', sync); window.removeEventListener('storage', sync); };

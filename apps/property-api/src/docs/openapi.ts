@@ -61,7 +61,6 @@ interface Op {
   ok?: number; response?: Json; errors?: number[]; contentType?: string;
 }
 
-const json = (schema: Json) => ({ content: { 'application/json': { schema } } });
 const OPS: Op[] = [
   // ---- Auth
   { method: 'post', path: '/auth/register', tag: 'Auth', summary: 'Register a tenant, owner or broker', auth: 'public', ok: 201, response: ref('AuthResult'), errors: [400, 409],

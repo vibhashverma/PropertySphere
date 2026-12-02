@@ -1,0 +1,8 @@
+# Replace the placeholder with real GitHub users/teams, then enable "Require review from Code Owners" in branch protection.
+# Sensitive areas deliberately need an explicit owner review:
+#
+# *                                  @ORG/maintainers
+# /database/migrations/              @ORG/maintainers @ORG/dba
+# /apps/property-api/src/lib/auth.ts @ORG/security
+# /apps/property-api/src/modules/    @ORG/maintainers
+# /.github/ /docker/ /scripts/       @ORG/devops

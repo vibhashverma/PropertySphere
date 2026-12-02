@@ -1,0 +1,28 @@
+name: Bug report
+description: Something behaves incorrectly
+labels: [bug]
+body:
+  - type: textarea
+    id: expected
+    attributes: { label: Expected vs actual behaviour }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce, description: "Include role, ids and the x-request-id from the failing response if you have it." }
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Lease lifecycle, Applications, Payments & deposits, Maintenance, Search, Authorization, Analytics, Workers & notifications, Frontend, Deployment]
+    validations: { required: true }
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: Security exposure or data-integrity violations are always critical.
+      options: [Critical (security / data integrity), High, Medium, Low]
+    validations: { required: true }
+  - type: textarea
+    id: logs
+    attributes: { label: Logs / evidence, render: shell }

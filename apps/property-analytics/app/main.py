@@ -111,7 +111,7 @@ class OccupancyIn(BaseModel):
 @exact
 def occupancy(b: OccupancyIn):
     known = set(b.unit_ids)
-    leases = [(l.unit_id, l.start_date, l.end_date) for l in b.leases if l.unit_id in known]
+    leases = [(x.unit_id, x.start_date, x.end_date) for x in b.leases if x.unit_id in known]
     return {"assumptions": "Leases clipped to period; overlapping leases on one unit merged; inclusive day counts.",
             **calc.occupancy(b.unit_ids, leases, b.period_start, b.period_end)}
 

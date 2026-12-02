@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.13"
+
+jobs:
+  lint-typecheck:
+    name: Lint & typecheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - name: Ruff (Python lint)
+        run: pip install ruff && ruff check apps/property-analytics
+
+  api:
+    name: API tests (PostgreSQL + real FastAPI integration)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: propertysphere_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d propertysphere_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      # Ephemeral CI-only values; real secrets are never used in tests.
+      TEST_DATABASE_URL: postgres://ci:ci_password@localhost:5432/propertysphere_test
+      DATABASE_URL: postgres://ci:ci_password@localhost:5432/propertysphere_test
+      JWT_SECRET: ci-only-jwt-secret-0123456789abcdef
+      WEBHOOK_SECRET: ci-only-webhook-secret
+      SANDBOX_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip, cache-dependency-path: apps/property-analytics/requirements.txt }
+      - run: pip install -r apps/property-analytics/requirements.txt
+      - run: npm ci
+      - name: Build (the exact output the container runs)
+        run: npm run build -w apps/property-api
+      - name: Tests
+        run: npm run api:test
+        env:
+          PYTHON: python
+      - name: Generated API docs are up to date
+        run: npm run docs:generate && git diff --exit-code docs/api
+
+  analytics:
+    name: Analytics service tests
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/property-analytics } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}", cache: pip, cache-dependency-path: apps/property-analytics/requirements.txt }
+      - run: pip install -r requirements.txt
+      - run: pytest -q
+      - name: Correctness + performance benchmark
+        run: python benchmark.py | tee benchmark.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: analytics-benchmark, path: apps/property-analytics/benchmark.txt }
+
+  web:
+    name: Web tests & build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - run: npm ci
+      - run: npm run web:test
+      - run: npm run build -w apps/web
+        env: { API_URL: "http://localhost:4000" }
+
+  e2e:
+    name: End-to-end (Playwright, full stack)
+    needs: [api, analytics, web]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: propertysphere
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ci -d propertysphere"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "${{ env.NODE_VERSION }}", cache: npm }
+      - uses: actions/setup-python@v5
+        with: { python-version: "${{ env.PYTHON_VERSION }}" }
+      - name: Create ephemeral .env (never committed)
+        run: |
+          cat > .env <<EOF
+          DATABASE_URL=postgres://ci:ci_password@localhost:5432/propertysphere
+          JWT_SECRET=ci-only-jwt-secret-0123456789abcdef
+          WEBHOOK_SECRET=ci-only-webhook-secret
+          SANDBOX_ENABLED=true
+          EOF
+      - name: Python venv for the analytics service
+        run: |
+          python -m venv apps/property-analytics/.venv
+          apps/property-analytics/.venv/bin/pip install -r apps/property-analytics/requirements.txt
+      - run: npm ci
+      - run: npm run db:migrate && npm run db:seed
+      - run: npx playwright install --with-deps chromium
+        working-directory: apps/web
+      - name: Playwright (starts FastAPI, API, worker and web itself)
+        run: npx playwright test
+        working-directory: apps/web
+        env: { SHOTS_DIR: ../../ci-screenshots }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-artifacts
+          path: |
+            ci-screenshots
+            apps/web/test-results
+          if-no-files-found: ignore

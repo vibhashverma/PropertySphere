@@ -1,0 +1,24 @@
+# HTTPS reverse proxy. DOMAIN must resolve to this host (public DNS) for Let's Encrypt; DOMAIN=localhost uses Caddy's local CA.
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "geolocation=(), camera=(), microphone=()"
+		-Server
+	}
+
+	# Only the web app is exposed; it proxies /api/v1 to the private API itself.
+	reverse_proxy web:3000 {
+		health_uri /login
+		health_interval 15s
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

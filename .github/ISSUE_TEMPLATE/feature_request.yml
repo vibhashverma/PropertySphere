@@ -1,0 +1,15 @@
+name: Feature / task
+description: Propose a change or track work
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes: { label: Problem / user need }
+    validations: { required: true }
+  - type: textarea
+    id: acceptance
+    attributes: { label: Acceptance criteria, description: One verifiable bullet per behaviour (including failure paths). }
+    validations: { required: true }
+  - type: input
+    id: assessment
+    attributes: { label: Related assessment (01–15), placeholder: "e.g. 07 Rental lifecycle" }

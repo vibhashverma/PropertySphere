@@ -1,0 +1,151 @@
+name: Delivery
+
+# main  -> build + scan + push images -> compose smoke test -> deploy to STAGING
+# v*.*.* tag -> same images (tagged with the version) -> deploy to PRODUCTION after manual approval
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: delivery-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_PREFIX: ghcr.io/${{ github.repository }}
+
+jobs:
+  images:
+    name: Build, scan, push (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    permissions: { contents: read, packages: write, security-events: write }
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { image: api, dockerfile: docker/api.Dockerfile }
+          - { image: web, dockerfile: docker/web.Dockerfile }
+          - { image: analytics, dockerfile: docker/analytics.Dockerfile }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with: { registry: "${{ env.REGISTRY }}", username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE_PREFIX }}/${{ matrix.image }}
+          tags: |
+            type=sha,format=long
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
+      - name: Build (loaded locally so it can be scanned BEFORE anything is pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          load: true
+          tags: scan/${{ matrix.image }}:ci
+          build-args: ${{ matrix.image == 'web' && 'API_URL=http://api:4000' || '' }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+      - name: Trivy image scan (fails on fixable HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: scan/${{ matrix.image }}:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: table
+      - name: Push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: ${{ matrix.image == 'web' && 'API_URL=http://api:4000' || '' }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+
+  compose-smoke:
+    name: Compose stack smoke test
+    needs: images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ephemeral env
+        run: |
+          cat > .env <<EOF
+          POSTGRES_USER=ps
+          POSTGRES_PASSWORD=$(openssl rand -hex 16)
+          POSTGRES_DB=propertysphere
+          JWT_SECRET=$(openssl rand -hex 32)
+          WEBHOOK_SECRET=ci-smoke-webhook-secret
+          SANDBOX_ENABLED=true
+          DOCS_ENABLED=true
+          EOF
+      - name: Build and start the whole stack
+        run: docker compose up -d --build --wait --wait-timeout 240
+      - name: Seed synthetic data
+        run: docker compose --profile seed run --rm seed
+      - name: Health through every layer
+        run: |
+          curl -fsS http://127.0.0.1:4000/ready
+          curl -fsS http://127.0.0.1:3000/login -o /dev/null
+          curl -fsS http://127.0.0.1:3000/api/v1/listings | head -c 200
+      - name: Postman journey against the containers
+        run: |
+          npx --yes newman run docs/api/PropertySphere.postman_collection.json --folder "Journey (automated)" \
+            --env-var rootUrl=http://127.0.0.1:4000 --env-var baseUrl=http://127.0.0.1:4000/api/v1 \
+            --env-var webhookSecret=ci-smoke-webhook-secret
+      - name: Database is not reachable from the host
+        run: "! (echo > /dev/tcp/127.0.0.1/5432) 2>/dev/null"
+      - if: failure()
+        run: docker compose logs --tail=100
+      - if: always()
+        run: docker compose down -v
+
+  deploy-staging:
+    name: Deploy to staging
+    needs: [images, compose-smoke]
+    if: github.ref == 'refs/heads/main' && vars.STAGING_HOST != ''
+    runs-on: ubuntu-latest
+    environment: { name: staging, url: "https://${{ vars.STAGING_DOMAIN }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy
+        run: ./scripts/deploy.sh
+        env:
+          DEPLOY_HOST: ${{ vars.STAGING_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.STAGING_KNOWN_HOSTS }}
+          DEPLOY_DOMAIN: ${{ vars.STAGING_DOMAIN }}
+          IMAGE_TAG: sha-${{ github.sha }}
+          IMAGE_PREFIX: ${{ env.IMAGE_PREFIX }}
+
+  deploy-production:
+    name: Deploy to production (manual approval)
+    needs: [images, compose-smoke]
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PRODUCTION_HOST != ''
+    runs-on: ubuntu-latest
+    # Configure "Required reviewers" on the `production` environment in repo settings: the job pauses until approved.
+    environment: { name: production, url: "https://${{ vars.PRODUCTION_DOMAIN }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy
+        run: ./scripts/deploy.sh
+        env:
+          DEPLOY_HOST: ${{ vars.PRODUCTION_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.PRODUCTION_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ vars.PRODUCTION_KNOWN_HOSTS }}
+          DEPLOY_DOMAIN: ${{ vars.PRODUCTION_DOMAIN }}
+          IMAGE_TAG: ${{ github.ref_name }}
+          IMAGE_PREFIX: ${{ env.IMAGE_PREFIX }}

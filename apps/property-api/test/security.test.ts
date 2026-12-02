@@ -163,7 +163,7 @@ describe('search', () => {
     const o = await makeUser('owner'), t = await makeUser('tenant');
     const near = await seedListing(o, { rent: 1000, lat: 30.27, lng: -97.74 });
     await seedListing(o, { rent: 3000, lat: 40.71, lng: -74.0, city: 'New York' });
-    let r = await api().get(`${API}/listings?lat=30.26&lng=-97.74&radiusKm=10&sort=distance`);
+    const r = await api().get(`${API}/listings?lat=30.26&lng=-97.74&radiusKm=10&sort=distance`);
     expect(r.body.total).toBe(1); expect(r.body.data[0].distance_km).toBeLessThan(5);
     expect((await api().get(`${API}/listings?minRent=2000`)).body.total).toBe(1);
     expect((await api().get(`${API}/listings?city=austin&amenities=parking`)).body.total).toBe(1);

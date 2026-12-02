@@ -9,9 +9,19 @@
     "api:dev": "npm -w apps/property-api run dev",
     "api:test": "npm -w apps/property-api test",
     "db:migrate": "npm -w apps/property-api run migrate",
-    "db:seed": "npm -w apps/property-api run seed"
+    "db:seed": "npm -w apps/property-api run seed",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck -w apps/property-api && npm run typecheck -w apps/web",
+    "build": "npm run build -w apps/property-api && npm run build -w apps/web",
+    "web:test": "npm test -w apps/web",
+    "docs:generate": "npm run docs:generate -w apps/property-api"
   },
   "devDependencies": {
-    "newman": "^6.2.3"
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0",
+    "newman": "^6.2.3",
+    "typescript-eslint": "^8.74.0"
   }
 }

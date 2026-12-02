@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 
-const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../database/migrations');
+const dir = process.env.MIGRATIONS_DIR ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../database/migrations');
 
 export async function migrate(databaseUrl: string, reset = false) {
   const client = new pg.Client({ connectionString: databaseUrl });
@@ -30,6 +30,6 @@ export async function migrate(databaseUrl: string, reset = false) {
   }
 }
 
-if (process.argv[1] && process.argv[1].endsWith('migrate.ts')) {
+if (process.argv[1] && /migrate\.(ts|js)$/.test(process.argv[1])) {
   migrate(process.env.DATABASE_URL!).catch((e) => { console.error(e); process.exit(1); });
 }

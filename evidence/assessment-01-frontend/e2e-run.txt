@@ -1,7 +1,8 @@
+[WebServer] ⚠ "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
 
 Running 2 tests using 1 worker
 
   ok 1 e2e\rental-journey.spec.ts:18:1 › public search, validation and route protection (3.8s)
-  ok 2 e2e\rental-journey.spec.ts:35:1 › full rental lifecycle through the UI, incl. capstone guard (13.8s)
+  ok 2 e2e\rental-journey.spec.ts:35:1 › full rental lifecycle through the UI, incl. capstone guard (14.8s)
 
-  2 passed (1.2m)
+  2 passed (59.3s)

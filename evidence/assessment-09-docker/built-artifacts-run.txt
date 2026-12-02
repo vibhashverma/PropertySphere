@@ -1,0 +1,9 @@
+# Runs of the exact artifacts the Docker images execute (compiled API/worker, Next standalone) — 2026-12-02T09:24:10Z
+tsc build exit=0
+dist/db/migrate.js exit=0
+node dist/server.js  GET /ready  -> {"status":"ready"}
+node dist/jobs/worker.js GET /ready -> {"status":"ready"}
+node dist/jobs/worker.js GET /metrics -> {"worker":"Vibhash:24292","processed":0,"succeeded":0,"retried":0,"dead":0,"unknownType":0,"startedAt":"2026-12-02T09:24:19.118Z","queue":{"succeeded":19}}
+next build (standalone) exit=0
+node apps/web/server.js GET /login -> HTTP 200
+web -> api proxy GET /api/v1/listings via web -> HTTP 200

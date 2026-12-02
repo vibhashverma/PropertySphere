@@ -14,7 +14,9 @@
 | Workers (Postgres-backed queue: notify, sweep, rent reminders, reconciliation; retries/backoff/dead-letter/admin retry; health+metrics) | Completed and verified (13 tests, live process run, E2E). Redis/BullMQ not used (not installed). Graceful-shutdown code present but unverified on Windows |
 | Docker / Compose | Not started (Docker not installed on this machine, cannot be verified here) |
 | OpenAPI 3.1 + Swagger UI + Postman collection | Completed and verified (drift guard, schema contract tests, Newman 41 req / 59 assertions / 0 failed). Some list-response schemas are loose |
-| CI/CD, Git governance docs | Not started |
+| Docker (3 Dockerfiles, base/override/prod Compose, Caddy HTTPS, health checks, private DB, backups) | Written and statically validated (hadolint, compose-spec schema). **Never built or run — Docker is not installed here.** The compiled API/worker and Next standalone server it runs were verified directly |
+| CI/CD (ci, security, delivery workflows; Trivy, CodeQL, gitleaks, audits; staging + approval-gated production deploy; rollback script) | Written; actionlint/schema/shellcheck clean; all checks CI runs were executed locally and pass. **Never run on GitHub** (no remote) |
+| Git governance (protection script, PR/issue templates, CODEOWNERS placeholders, migration rules, Dependabot) | Documented; branch-protection script **not applied** (no remote) |
 | Deployment, demo video, explanation PDF, incident reports | Not started |
 
 Run: `npm install`, `npm run db:migrate`, `npm run api:dev`; tests: `npm run api:test` (uses TEST_DATABASE_URL; wipes that DB).

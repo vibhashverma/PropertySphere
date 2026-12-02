@@ -1,0 +1,32 @@
+# Production-like overlay: images come from the registry (built and scanned by CI), sandbox helpers and Swagger are OFF,
+# and Caddy terminates HTTPS (automatic certificates) in front of the web app. Nothing but 80/443 is published.
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+# (-f lists replace the auto-loaded override file, so dev ports/sandbox do not leak into prod.)
+services:
+  migrate: { pull_policy: always }
+  api:
+    pull_policy: always
+    environment: { SANDBOX_ENABLED: "false", DOCS_ENABLED: "false" }
+  worker: { pull_policy: always }
+  analytics: { pull_policy: always }
+  web: { pull_policy: always }
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN (e.g. app.example.com)}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data                    # certificates survive restarts
+      - caddy_config:/config
+    depends_on: { web: { condition: service_healthy } }
+    networks: [frontend, edge]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  caddy_data:
+  caddy_config:
+networks:
+  edge: {}

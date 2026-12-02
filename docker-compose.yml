@@ -1,0 +1,117 @@
+# PropertySphere stack (base). Dev adds docker-compose.override.yml automatically;
+# production-like uses:  docker compose -f docker-compose.yml -f docker-compose.prod.yml --env-file .env.prod up -d
+# Secrets come from the environment / an untracked env file — never from this file. See .env.docker.example.
+name: propertysphere
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgres://${POSTGRES_USER:?set POSTGRES_USER}:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:?set POSTGRES_DB}
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+  WEBHOOK_SECRET: ${WEBHOOK_SECRET:?set WEBHOOK_SECRET}
+  ANALYTICS_URL: http://analytics:8000
+  SANDBOX_ENABLED: ${SANDBOX_ENABLED:-false}
+  DOCS_ENABLED: ${DOCS_ENABLED:-false}
+  STORAGE_DIR: /data/storage
+
+x-hardened: &hardened
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+    volumes:
+      - pgdata:/var/lib/postgresql          # persistent database
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [backend]                     # no published ports: the database is private to the stack
+    security_opt: ["no-new-privileges:true"]
+
+  migrate:
+    image: ${REGISTRY:-propertysphere}/api:${IMAGE_TAG:-local}
+    command: ["node", "dist/db/migrate.js"]
+    environment: *api-env
+    depends_on: { postgres: { condition: service_healthy } }
+    restart: "no"
+    networks: [backend]
+    read_only: true
+    cap_drop: [ALL]
+
+  api:
+    <<: *hardened
+    image: ${REGISTRY:-propertysphere}/api:${IMAGE_TAG:-local}
+    environment:
+      <<: *api-env
+      PORT: "4000"
+    volumes:
+      - storage:/data/storage               # uploaded documents (private volume; served only through authorized API routes)
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      analytics: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/ready || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [backend, frontend]
+    stop_grace_period: 20s                  # API drains in-flight requests on SIGTERM
+
+  worker:
+    <<: *hardened
+    image: ${REGISTRY:-propertysphere}/api:${IMAGE_TAG:-local}
+    command: ["node", "dist/jobs/worker.js"]
+    environment:
+      <<: *api-env
+      WORKER_PORT: "4300"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4300/ready || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks: [backend]
+    stop_grace_period: 30s                  # lets the in-flight job finish
+
+  analytics:
+    <<: *hardened
+    image: ${REGISTRY:-propertysphere}/analytics:${IMAGE_TAG:-local}
+    networks: [backend]                     # stateless, no database access, never published
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).status == 200 else 1)"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  web:
+    <<: *hardened
+    image: ${REGISTRY:-propertysphere}/web:${IMAGE_TAG:-local}
+    environment: { NODE_ENV: production }
+    depends_on: { api: { condition: service_healthy } }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/login >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [frontend]
+
+volumes:
+  pgdata:
+  storage:
+
+networks:
+  backend: { internal: true }               # database/worker/analytics cannot be reached from, or reach, the internet
+  frontend: {}

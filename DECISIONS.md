@@ -14,3 +14,15 @@ The worker is a separate process (`npm run worker` in apps/property-api) but sha
 
 ## Reconciliation never auto-edits money
 `payments.reconcile` expires stale pending payments and *flags* ledger mismatches in the audit log; correcting a ledger is a human decision.
+
+## Containers: one API image, three commands
+`api`, `worker`, `migrate` and `seed` use the same image (different `command`), so what is migrated, served and run in the background is always the same build. Images run as non-root on read-only filesystems; the database sits on an `internal` network with no published port.
+
+## Redis is not in the Compose stack
+The brief lists Redis. Because jobs are PostgreSQL-backed (above), a Redis container would be dead weight and would misrepresent the architecture. If BullMQ is adopted later, add Redis (internal network, password, persistence) and swap the queue module.
+
+## Deploy = pull-based images over SSH with health-gated rollback
+Single Docker host + Caddy (automatic HTTPS) is the smallest setup that satisfies "reverse proxy, HTTPS, private DB, backups". Kubernetes/managed platforms would add scaling but also operational surface this project does not need. Trade-off: single point of failure and forward-only migrations (mitigated by expand/contract).
+
+## Security gates fail the build
+`npm audit` (high+) is a blocking check. It already caught a real zod advisory, fixed by upgrading to zod 4 (57 API tests re-run green).

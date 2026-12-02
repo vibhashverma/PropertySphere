@@ -94,4 +94,4 @@ export async function startWorker() {
   log('info', 'worker started', { id });
 }
 
-if (process.argv[1]?.endsWith('worker.ts')) startWorker();
+if (/worker\.(ts|js)$/.test(process.argv[1] ?? '')) startWorker();
