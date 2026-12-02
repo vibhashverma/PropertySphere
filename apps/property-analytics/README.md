@@ -35,3 +35,6 @@ Sample I/O: `evidence/assessment-05-analytics/`, `evidence/assessment-06-geospat
 
 ## Benchmark (measured on the dev machine, see evidence/…/benchmark.txt)
 100k points, 300 km radius: brute force 205 ms vs prefilter 20 ms (≈10×), identical result sets. Occupancy 500 units/50k leases: 38 ms.
+
+## How Express uses it
+`apps/property-api/src/modules/analytics.ts` authorizes the caller (owner / assigned broker / admin; facility managers and tenants get 404), reads the authoritative rows from PostgreSQL, and POSTs them here via `src/lib/analyticsClient.ts` (3 s timeout, 2 retries with backoff on network/5xx — safe because every call is a pure computation; 4xx is never retried; failures become a generic 503). Set `ANALYTICS_URL` (default `http://localhost:8000`).

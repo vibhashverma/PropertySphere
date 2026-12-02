@@ -17,6 +17,7 @@ const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: '/dashboard/leases', label: 'Leases', roles: ['owner', 'broker', 'admin'] },
   { href: '/dashboard/my-lease', label: 'My lease & rent', roles: ['tenant'] },
   { href: '/dashboard/maintenance', label: 'Maintenance', roles: ['owner', 'broker', 'admin', 'tenant', 'facility_manager'] },
+  { href: '/dashboard/analytics', label: 'Analytics', roles: ['owner', 'broker', 'admin'] },
   { href: '/dashboard/users', label: 'Users', roles: ['admin'] },
   { href: '/dashboard/audit', label: 'Audit log', roles: ['admin'] },
 ];

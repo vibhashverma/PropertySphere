@@ -9,8 +9,8 @@
 | Rent schedule, payments (idempotent), deposits, webhook HMAC + dedupe + reconciliation | Completed and verified (provider is a SANDBOX simulation, no real provider) |
 | Maintenance workflow + facility-manager scoping | Completed and verified |
 | Documents (authorized download, audit) | Implemented; storage = local disk adapter (NOT object storage) |
-| FastAPI analytics + geospatial service | Completed and verified (20 pytest tests, benchmark, live smoke run). Not yet called from Express; not yet containerized |
-| Next.js frontend | Implemented and verified for: search, listing detail, auth, owner/broker/tenant/FM/admin screens (8 component tests + 2 Playwright E2E passing incl. full lease lifecycle). Gaps: documents UI, analytics UI, real map, broker/FM assignment UI, notifications, profile |
+| FastAPI analytics + geospatial service | Completed and verified (20 pytest tests, benchmark, live smoke run). Now called from Express (/analytics/properties/:id/summary, /geo/area-stats) with timeout, bounded retry and safe 503; 8 tests incl. real-process integration. Not yet containerized |
+| Next.js frontend | Implemented and verified for: search, listing detail, auth, owner/broker/tenant/FM/admin screens (8 component tests + 2 Playwright E2E passing incl. full lease lifecycle). Analytics screen done (owner/broker/admin). Gaps: documents UI, real map, broker/FM assignment UI, notifications, profile |
 | Workers / Redis | Not started (Redis not installed; DB-backed queue chosen by user) |
 | Docker / Compose | Not started (Docker not installed on this machine, cannot be verified here) |
 | CI/CD, Git governance docs, OpenAPI/Postman | Not started |

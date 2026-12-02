@@ -9,7 +9,7 @@ npm run db:migrate && npm run db:seed        # dev DB + synthetic demo users
 npm run api:dev                              # API on :4000 (set PORT to change)
 cd apps/web && API_URL=http://localhost:4000 npm run build && npm start   # web on :3200
 npm test                                     # 8 component/unit tests (Vitest + RTL)
-npx playwright test                          # 2 E2E tests; boots API :4200 + web :3200 itself
+npx playwright test                          # 2 E2E tests; boots FastAPI :8200 + API :4200 + web :3200 itself (needs apps/property-analytics/.venv)
 ```
 `API_URL` is read **at build time** (Next bakes rewrites). The browser only talks to Next; `/api/v1/*` is proxied to Express, so no CORS.
 
@@ -17,7 +17,7 @@ Demo logins (synthetic, password `Password123!`): owner@ broker@ fm@ admin@ tena
 
 ## Screens
 Public: search (keyword, type, rent, bedrooms, amenities, near-city radius, sort, pagination, location plot), listing detail (inquiry, visit booking, application).
-Owner/Broker: properties & units, listings (publish/close), inquiries, visits, applications (review/approve/reject-with-reason), leases (prepare → send for signature → activate → renew/terminate, history), maintenance (assign, resolve).
+Owner/Broker/Admin: Analytics (occupancy, arrears aging, maintenance cost, yield, labelled valuation estimate; market rent by area) � computed by FastAPI from DB rows via Express. Properties & units, listings (publish/close), inquiries, visits, applications (review/approve/reject-with-reason), leases (prepare → send for signature → activate → renew/terminate, history), maintenance (assign, resolve).
 Tenant: visits, applications, My lease & rent (sandbox e-sign, deposit and rent payment), maintenance requests.
 Facility manager: maintenance queue (start / resolve with cost). Admin: users, audit log.
 
@@ -29,5 +29,5 @@ Facility manager: maintenance queue (start / resolve with cost). Admin: users, a
 
 ## Known limitations (honest)
 - No real map: results use a simple SVG marker plot; no map-tile provider is integrated.
-- No UI yet for: document upload/download, analytics dashboards (FastAPI not wired into Express), assigning brokers/facility managers to properties (API exists), saved properties, notifications, profile page.
+- No UI yet for: document upload/download, assigning brokers/facility managers to properties (API exists), saved properties, notifications, profile page.
 - Sandbox e-sign/payment buttons call dev-only `/sandbox/*` API routes (`SANDBOX_ENABLED=true`).

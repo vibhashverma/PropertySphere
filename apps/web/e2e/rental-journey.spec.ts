@@ -149,6 +149,16 @@ test('full rental lifecycle through the UI, incl. capstone guard', async ({ page
     return (await fetch(`/api/v1/leases/${id}`, { headers: { authorization: `Bearer ${s.accessToken}` } })).status;
   }, leaseId);
   expect(status).toBe(404);
+
+  // --- owner analytics page: real data via Express -> FastAPI
+  await page.goto('/dashboard/analytics');
+  await page.getByLabel('Property', { exact: true }).selectOption({ label: propName });
+  await page.getByLabel('From').fill('2027-01-01'); await page.getByLabel('To').fill('2027-03-31');
+  await page.getByLabel('Property value ($)').fill('300000');
+  await page.getByRole('button', { name: 'Calculate' }).click();
+  await expect(page.getByText('100.00%')).toBeVisible();      // unit leased for the whole period
+  await expect(page.getByText('$3,600.00').first()).toBeVisible(); // Feb + Mar unpaid (Jan was paid in the UI)
+  await shot(page, 'property-analytics');
   void ownerStorage;
   await tctx.close(); await other.close();
 });
