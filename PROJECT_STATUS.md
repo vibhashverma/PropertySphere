@@ -13,7 +13,8 @@
 | Next.js frontend | Implemented and verified for: search, listing detail, auth, owner/broker/tenant/FM/admin screens (8 component tests + 2 Playwright E2E passing incl. full lease lifecycle). Analytics screen done (owner/broker/admin). Gaps: documents UI, real map, broker/FM assignment UI, notifications, profile |
 | Workers (Postgres-backed queue: notify, sweep, rent reminders, reconciliation; retries/backoff/dead-letter/admin retry; health+metrics) | Completed and verified (13 tests, live process run, E2E). Redis/BullMQ not used (not installed). Graceful-shutdown code present but unverified on Windows |
 | Docker / Compose | Not started (Docker not installed on this machine, cannot be verified here) |
-| CI/CD, Git governance docs, OpenAPI/Postman | Not started |
+| OpenAPI 3.1 + Swagger UI + Postman collection | Completed and verified (drift guard, schema contract tests, Newman 41 req / 59 assertions / 0 failed). Some list-response schemas are loose |
+| CI/CD, Git governance docs | Not started |
 | Deployment, demo video, explanation PDF, incident reports | Not started |
 
 Run: `npm install`, `npm run db:migrate`, `npm run api:dev`; tests: `npm run api:test` (uses TEST_DATABASE_URL; wipes that DB).

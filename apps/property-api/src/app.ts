@@ -9,10 +9,18 @@ import operations from './modules/operations.js';
 import sandbox from './modules/sandbox.js';
 import analytics from './modules/analytics.js';
 import jobs from './modules/jobs.js';
+import swaggerUi from 'swagger-ui-express';
+import { buildOpenApi } from './docs/openapi.js';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
+  if (process.env.DOCS_ENABLED !== 'false') {
+    // Docs are mounted before helmet: Swagger UI needs inline scripts that the default CSP blocks. Disable with DOCS_ENABLED=false.
+    const spec = buildOpenApi();
+    app.get('/openapi.json', (_req, res) => res.json(spec));
+    app.use('/docs', swaggerUi.serve, swaggerUi.setup(spec, { customSiteTitle: 'PropertySphere API' }));
+  }
   app.use(helmet());
   app.use(requestId);
   // keep raw body for webhook HMAC verification
