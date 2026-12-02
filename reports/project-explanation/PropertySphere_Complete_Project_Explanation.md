@@ -17,7 +17,7 @@ The system is a working, tested, multi-service application:
 ### What does **not** exist (stated up front)
 - **No deployment.** Nothing has been deployed to a server; there is no live URL, HTTPS certificate, production monitoring, or backup/restore evidence.
 - **Docker and GitHub Actions were written but never run.** Docker is not installed on the development machine and the repository has no GitHub remote. They were validated statically (hadolint, compose-spec schema, actionlint, shellcheck) and everything they would execute was run locally.
-- **No demo video** has been recorded.
+- **The demo video is short and caption-only**: a 5 min 52 s recording of the real running stack with on-screen captions and no voice-over (the brief's target is 8–15 minutes). It shows no Docker or CI run, because none happened.
 - **Integrations are sandbox simulations**: payments, e-signature and email are simulated (webhook verification, idempotency and reconciliation are real; no provider exists). Documents use a local-disk adapter. There is no map-tile provider.
 - **Redis is not used**; jobs run on PostgreSQL.
 
@@ -537,8 +537,12 @@ Evidence: `evidence/capstone/capstone-concurrency-tests.txt`.
 
 No screenshot exists for the broker CRM, the facility-manager dashboard, the admin screens or a mobile layout; those screens exist but were not captured.
 
-### 14.4 Demo video — **not created**
-No video has been recorded and no claim is made that one exists. The brief asks for an 8–15 minute walkthrough; the intended storyboard is: architecture → search and filters → listing detail → inquiry and visit → apply → owner review/approve → prepare lease → sandbox sign → activate (capstone: attempt an overlapping activation) → rent schedule → sandbox payment → maintenance request → assignment and resolution → analytics → API docs (Swagger) → tests → incidents → health checks. Recording is the next planned step (Playwright can capture a scripted run).
+### 14.4 Demo video — recorded (captions only, shorter than the target)
+`videos/final-demo/PropertySphere_Project_Demo.mp4` — **5 min 52 s**, 1280×720, H.264, 4.9 MB. It is a Playwright recording of the real stack (Next.js → Express → PostgreSQL, FastAPI, worker) following a script (`apps/web/demo/demo.spec.ts`, run with `playwright.demo.config.ts`); the run completed successfully (1 passed). Every step carries an on-screen caption and a visible cursor; **there is no voice-over**. The brief's target of 8–15 minutes was not reached.
+
+What it shows, in order: title and scope slides · architecture and browser-to-database data-flow diagrams · public search with filters and a location radius · owner creates a property, unit and listing and publishes it · a tenant registers (visible validation), sends an inquiry, applies, and a duplicate application is refused · a competing applicant applies for overlapping dates · owner reviews and approves, prepares the lease, sends it for sandbox signature, and Activate is disabled until the contract is signed · tenant signs (sandbox) · **capstone activation** and the automatic rejection of the competing application, with the competitor's notification delivered by the worker and the unit disappearing from search · tenant pays the deposit and rent (sandbox) and files a maintenance request · owner assigns it, the facility manager resolves it with a cost · analytics (occupancy, arrears, valuation estimate) · admin audit log, background jobs and users · Swagger UI, API readiness, worker metrics, the FastAPI schema · slides with the recorded test counts, the incident before/after results and the honest delivery status.
+
+Not shown: Docker, CI/CD runs, deployment, backups (none of these were run), the broker CRM, a mobile layout, and the document upload/download screens (not built). The slide figures are read from the evidence files at recording time. The lists on screen contain extra rows from earlier E2E runs on the development database.
 
 ### 14.5 Submission package checklist
 | Item | State |
@@ -552,7 +556,7 @@ No video has been recorded and no claim is made that one exists. The brief asks 
 | Dockerfiles and Compose | yes, never run |
 | Workflow files and CI/CD run evidence | files yes, **run evidence no** |
 | Deployment notes, HTTPS, backup/restore evidence | notes yes, **evidence no** |
-| Demo recording and known limitations | limitations yes, **recording no** |
+| Demo recording and known limitations | recorded (5 min 52 s, captions only, no voice-over; below the 8–15 min target); limitations yes |
 
 ### 14.6 Self-assessment against the rubric
 The rubric (functional 30 · architecture 25 · code quality 15 · testing and error handling 15 · documentation and demonstration 15, per assessment) is scored by the evaluator; **no numeric score is claimed here**. Strongest evidence: functional correctness and testing of the lifecycle, authorization, data integrity and incidents. Weakest: Assessments 09–11 and 14 (nothing run or deployed) and the missing demonstration. No known critical security or data-integrity defect is open; the incident work shows that such defects did exist earlier and were fixed.
@@ -577,7 +581,7 @@ The rubric (functional 30 · architecture 25 · code quality 15 · testing and e
 | No database superuser password on the dev machine | local auth was switched to `trust` for seconds to create a role and databases, then restored exactly |
 
 ### 15.2 Known limitations
-- Not deployed; Docker and CI/CD never run; no demo video; no backup/restore evidence; no GitHub remote.
+- Not deployed; Docker and CI/CD never run; demo video is shorter than the 8–15 min target and has no voice-over; no backup/restore evidence; no GitHub remote.
 - All external integrations are simulated; local-disk documents; no map tiles; no SMS; no real e-signature legality.
 - Fixed roles, no rate limiting, MFA, malware scanning or CSP tuning; tokens in `localStorage`.
 - Inquiry threads, visit agents, refunds, ownership transfer, vendors/work-order table, saved properties and profile screens are not implemented.
@@ -635,7 +639,7 @@ Start with the users (owner, broker, tenant, facility manager, admin) and the jo
 19. **How accurate is the geospatial search?** Haversine on a sphere, ≈ 0.3–0.5 % error; documented as an approximation; PostGIS would be the upgrade.
 20. **How do you know the OpenAPI document is correct?** A test enumerates live Express routes and compares both ways with the spec, validates real responses against its schemas, requires the committed files to be current, and Newman replays the examples.
 21. **What did the incident work teach you?** Rules must live in one place; retries need idempotent contracts; drift must be detected; money needs bounds at creation and settlement; authentication must be revocable; every workflow state needs an exit.
-22. **What is not done?** Deployment and its evidence, running Docker and CI on GitHub, the demo video, real integrations, a map provider, and several product features (documents UI, refunds, inquiry threads).
+22. **What is not done?** Deployment and its evidence, running Docker and CI on GitHub, a longer narrated demo video, real integrations, a map provider, and several product features (documents UI, refunds, inquiry threads).
 23. **How would you scale this?** Add read replicas and caching, move the queue to Redis if needed, split the worker, add an API gateway/rate limiting, and measure with load tests first — none of that has been measured yet.
 24. **How would you add a new role or rule safely?** Add the case to the relationship function, add tests for the boundary (other user → 404), regenerate the OpenAPI, and if it touches data add an append-only migration.
 
@@ -667,7 +671,7 @@ Start with the users (owner, broker, tenant, facility manager, admin) and the jo
 ---
 
 ## 17. Conclusion
-PropertySphere implements the heart of a rental platform with unusual attention to correctness: explicit state machines, database-enforced invariants, idempotent and reconciled money paths, relationship-based authorization, a recoverable job queue, drift-guarded API documentation, and a set of incident investigations that found and fixed real defects. It has been verified with 76 API tests, 20 analytics tests, UI and browser tests and a scripted API journey. Its limits are equally clear and are stated throughout: nothing is deployed, Docker and CI/CD have not been run, no demo video exists, and every external integration is a sandbox. Closing those gaps — running the pipelines, deploying with HTTPS and a backup drill, recording the demonstration, and replacing simulations behind the existing adapter boundaries — is the path from a verified application to a delivered one.
+PropertySphere implements the heart of a rental platform with unusual attention to correctness: explicit state machines, database-enforced invariants, idempotent and reconciled money paths, relationship-based authorization, a recoverable job queue, drift-guarded API documentation, and a set of incident investigations that found and fixed real defects. It has been verified with 76 API tests, 20 analytics tests, UI and browser tests and a scripted API journey. Its limits are equally clear and are stated throughout: nothing is deployed, Docker and CI/CD have not been run, the demo video is short and has no voice-over, and every external integration is a sandbox. Closing those gaps — running the pipelines, deploying with HTTPS and a backup drill, recording a longer narrated demonstration, and replacing simulations behind the existing adapter boundaries — is the path from a verified application to a delivered one.
 
 
 ---

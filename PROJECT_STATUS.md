@@ -38,7 +38,8 @@
 
 | Incident simulations (5) with reproduction, RCA, fixes, regression tests, runbooks (docs/incidents, evidence/assessment-15-incidents) | Completed and verified locally. 15 of 18 scenarios failed pre-fix (genuine defects; INC-002(c) is an injected fault), all fixed; 76 API tests pass. Pre-existing bad data is not auto-migrated (SQL provided in each report) |
 | Complete project explanation PDF (reports/project-explanation: 54 pages, TOC page numbers verified, diagrams generated from code/DB, honest status) | Completed and verified (rendered and inspected) |
-| Deployment, demo video | Not started |
+| Demo video (videos/final-demo): real-stack Playwright recording, 5 min 52 s, captions only | Recorded and frame-checked. Below the 8-15 min target; no voice-over; omits Docker/CI/deployment (not run) |
+| Deployment | Not started |
 
 
 

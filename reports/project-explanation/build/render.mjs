@@ -19,7 +19,7 @@ await page.pdf({
   preferCSSPageSize: header !== '1',
   displayHeaderFooter: header === '1',
   headerTemplate: header === '1' ? tpl('<div style="display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding-bottom:3px"><span>PropertySphere — Complete Project Explanation</span><span>Project 13 · synthetic data · sandbox integrations</span></div>') : '<span></span>',
-  footerTemplate: header === '1' ? tpl('<div style="display:flex;justify-content:space-between"><span>Honest status: not deployed · Docker/CI not yet run · no demo video</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>') : '<span></span>',
+  footerTemplate: header === '1' ? tpl('<div style="display:flex;justify-content:space-between"><span>Honest status: not deployed · Docker/CI not yet run · demo: captions only</span><span>Page <span class="pageNumber"></span> of <span class="totalPages"></span></span></div>') : '<span></span>',
   margin: header === '1' ? { top: '18mm', bottom: '16mm', left: '16mm', right: '16mm' } : { top: '0', bottom: '0', left: '0', right: '0' },
 });
 await browser.close();

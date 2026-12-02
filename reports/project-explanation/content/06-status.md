@@ -50,8 +50,12 @@ Evidence: `evidence/capstone/capstone-concurrency-tests.txt`.
 
 No screenshot exists for the broker CRM, the facility-manager dashboard, the admin screens or a mobile layout; those screens exist but were not captured.
 
-### 14.4 Demo video — **not created**
-No video has been recorded and no claim is made that one exists. The brief asks for an 8–15 minute walkthrough; the intended storyboard is: architecture → search and filters → listing detail → inquiry and visit → apply → owner review/approve → prepare lease → sandbox sign → activate (capstone: attempt an overlapping activation) → rent schedule → sandbox payment → maintenance request → assignment and resolution → analytics → API docs (Swagger) → tests → incidents → health checks. Recording is the next planned step (Playwright can capture a scripted run).
+### 14.4 Demo video — recorded (captions only, shorter than the target)
+`videos/final-demo/PropertySphere_Project_Demo.mp4` — **5 min 52 s**, 1280×720, H.264, 4.9 MB. It is a Playwright recording of the real stack (Next.js → Express → PostgreSQL, FastAPI, worker) following a script (`apps/web/demo/demo.spec.ts`, run with `playwright.demo.config.ts`); the run completed successfully (1 passed). Every step carries an on-screen caption and a visible cursor; **there is no voice-over**. The brief's target of 8–15 minutes was not reached.
+
+What it shows, in order: title and scope slides · architecture and browser-to-database data-flow diagrams · public search with filters and a location radius · owner creates a property, unit and listing and publishes it · a tenant registers (visible validation), sends an inquiry, applies, and a duplicate application is refused · a competing applicant applies for overlapping dates · owner reviews and approves, prepares the lease, sends it for sandbox signature, and Activate is disabled until the contract is signed · tenant signs (sandbox) · **capstone activation** and the automatic rejection of the competing application, with the competitor's notification delivered by the worker and the unit disappearing from search · tenant pays the deposit and rent (sandbox) and files a maintenance request · owner assigns it, the facility manager resolves it with a cost · analytics (occupancy, arrears, valuation estimate) · admin audit log, background jobs and users · Swagger UI, API readiness, worker metrics, the FastAPI schema · slides with the recorded test counts, the incident before/after results and the honest delivery status.
+
+Not shown: Docker, CI/CD runs, deployment, backups (none of these were run), the broker CRM, a mobile layout, and the document upload/download screens (not built). The slide figures are read from the evidence files at recording time. The lists on screen contain extra rows from earlier E2E runs on the development database.
 
 ### 14.5 Submission package checklist
 | Item | State |
@@ -65,7 +69,7 @@ No video has been recorded and no claim is made that one exists. The brief asks 
 | Dockerfiles and Compose | yes, never run |
 | Workflow files and CI/CD run evidence | files yes, **run evidence no** |
 | Deployment notes, HTTPS, backup/restore evidence | notes yes, **evidence no** |
-| Demo recording and known limitations | limitations yes, **recording no** |
+| Demo recording and known limitations | recorded (5 min 52 s, captions only, no voice-over; below the 8–15 min target); limitations yes |
 
 ### 14.6 Self-assessment against the rubric
 The rubric (functional 30 · architecture 25 · code quality 15 · testing and error handling 15 · documentation and demonstration 15, per assessment) is scored by the evaluator; **no numeric score is claimed here**. Strongest evidence: functional correctness and testing of the lifecycle, authorization, data integrity and incidents. Weakest: Assessments 09–11 and 14 (nothing run or deployed) and the missing demonstration. No known critical security or data-integrity defect is open; the incident work shows that such defects did exist earlier and were fixed.
@@ -90,7 +94,7 @@ The rubric (functional 30 · architecture 25 · code quality 15 · testing and e
 | No database superuser password on the dev machine | local auth was switched to `trust` for seconds to create a role and databases, then restored exactly |
 
 ### 15.2 Known limitations
-- Not deployed; Docker and CI/CD never run; no demo video; no backup/restore evidence; no GitHub remote.
+- Not deployed; Docker and CI/CD never run; demo video is shorter than the 8–15 min target and has no voice-over; no backup/restore evidence; no GitHub remote.
 - All external integrations are simulated; local-disk documents; no map tiles; no SMS; no real e-signature legality.
 - Fixed roles, no rate limiting, MFA, malware scanning or CSP tuning; tokens in `localStorage`.
 - Inquiry threads, visit agents, refunds, ownership transfer, vendors/work-order table, saved properties and profile screens are not implemented.

@@ -215,7 +215,7 @@ def cover_html(commit: str) -> str:
     <div class="card"><h3>Status at a glance (honest)</h3><ul>
     <li><b>Built &amp; verified locally:</b> web UI, Express API, FastAPI analytics, PostgreSQL schema, workers, OpenAPI/Postman — 76 API · 20 analytics · 8 UI · 2 E2E tests, Newman 42 requests / 61 assertions, all passing.</li>
     <li><b>Written, not run:</b> Docker stack and GitHub Actions workflows (Docker not installed; no GitHub remote).</li>
-    <li><b>Not done:</b> deployment (HTTPS, backups, monitoring), demo video.</li>
+    <li><b>Not done:</b> deployment (HTTPS, backups, monitoring). <b>Demo video:</b> recorded, 5 min 52 s, captions only (no voice-over).</li>
     <li><b>Simulated:</b> payments, e-signature, email (sandbox); local-disk document storage; no map tiles.</li></ul></div>
     <div class="meta">Document date {today} · built from commit <b>{commit}</b> · all data is synthetic.<br/>Source: reports/project-explanation/ (Markdown + build scripts) — regenerate with <code>python build/build.py</code>.</div>
     </div></body></html>"""

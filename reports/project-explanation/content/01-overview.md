@@ -17,7 +17,7 @@ The system is a working, tested, multi-service application:
 ### What does **not** exist (stated up front)
 - **No deployment.** Nothing has been deployed to a server; there is no live URL, HTTPS certificate, production monitoring, or backup/restore evidence.
 - **Docker and GitHub Actions were written but never run.** Docker is not installed on the development machine and the repository has no GitHub remote. They were validated statically (hadolint, compose-spec schema, actionlint, shellcheck) and everything they would execute was run locally.
-- **No demo video** has been recorded.
+- **The demo video is short and caption-only**: a 5 min 52 s recording of the real running stack with on-screen captions and no voice-over (the brief's target is 8–15 minutes). It shows no Docker or CI run, because none happened.
 - **Integrations are sandbox simulations**: payments, e-signature and email are simulated (webhook verification, idempotency and reconciliation are real; no provider exists). Documents use a local-disk adapter. There is no map-tile provider.
 - **Redis is not used**; jobs run on PostgreSQL.
 
