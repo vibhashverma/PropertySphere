@@ -8,6 +8,7 @@ import leasing from './modules/leasing.js';
 import operations from './modules/operations.js';
 import sandbox from './modules/sandbox.js';
 import analytics from './modules/analytics.js';
+import jobs from './modules/jobs.js';
 
 export function createApp() {
   const app = express();
@@ -34,6 +35,7 @@ export function createApp() {
   v1.use(operations);
   v1.use(sandbox);
   v1.use(analytics);
+  v1.use(jobs);
   app.use('/api/v1', v1);
   app.use((_req, res) => res.status(404).json({ error: { code: 'not_found', message: 'Route not found' } }));
   app.use(errorHandler);

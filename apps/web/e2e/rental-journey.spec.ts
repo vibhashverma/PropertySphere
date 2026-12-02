@@ -131,6 +131,13 @@ test('full rental lifecycle through the UI, incl. capstone guard', async ({ page
   await expect(tp.getByText('Request submitted')).toBeVisible();
   await shot(tp, 'maintenance-request');
 
+  // --- worker delivered notifications (outbox -> worker -> in-app)
+  await tp.goto('/dashboard/notifications');
+  await expect(tp.getByText('Application update: approved')).toBeVisible();
+  await expect(tp.getByText('Your lease is now active')).toBeVisible();
+  await expect(tp.getByText('Payment received').first()).toBeVisible();
+  await shot(tp, 'notifications');
+
   // --- owner sees the request; cross-user URL access is blocked server-side
   await page.goto('/dashboard/maintenance');
   await expect(page.getByText(`Kitchen tap is dripping ${run}`)).toBeVisible();

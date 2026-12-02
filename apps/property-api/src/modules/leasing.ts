@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { pool, tx, type Q } from '../db/pool.js';
 import { HttpError, conflict, notFound, page, parse, uuid, wrap } from '../lib/http.js';
+import { enqueue } from '../jobs/queue.js';
 import { audit, authenticate, me, propertyAccess, requireManage, requireRole } from '../lib/auth.js';
 
 const r = Router();
@@ -108,6 +109,8 @@ r.post('/applications/:id/transition', authenticate, wrap(async (req, res) => {
       [id, to, reason ?? null, u.role !== 'tenant', u.id]);
     await c.query('INSERT INTO application_history(application_id,actor_id,from_status,to_status,reason) VALUES ($1,$2,$3,$4,$5)', [id, u.id, a.status, to, reason ?? null]);
     await audit(c, req, `application.${to}`, 'application', id, { from: a.status });
+    if (u.role !== 'tenant') // transactional outbox: the notification job exists iff the decision committed
+      await enqueue(c, 'notify', { userId: a.applicant_id, kind: `application.${to}`, title: `Application update: ${to.replace('_', ' ')}`, body: reason ?? '', dedupeKey: `application:${id}:${to}` }, { dedupeKey: `job:application:${id}:${to}` });
     return up.rows[0];
   });
   res.json(out);
@@ -235,6 +238,7 @@ r.post('/leases/:id/activate', authenticate, wrap(async (req, res) => {
     if (Number(l.deposit_amount) > 0) await c.query('INSERT INTO deposits(lease_id,amount) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, l.deposit_amount]);
     await leaseEvent(c, id, me(req).id, 'pending_signature', 'active');
     await audit(c, req, 'lease.activate', 'lease', id);
+    await enqueue(c, 'notify', { userId: l.tenant_id, kind: 'lease.activated', title: 'Your lease is now active', body: `Lease starting ${l.start_date} is active. Your rent schedule is available.`, dedupeKey: `lease:${id}:activated` }, { dedupeKey: `job:lease:${id}:activated` });
     return { lease: up, replay: false };
   });
   res.status(out.replay ? 200 : 201).json({ ...out.lease, replay: out.replay });

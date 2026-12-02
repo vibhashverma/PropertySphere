@@ -9,7 +9,7 @@ const API = '/api/v1';
 let n = 0;
 
 export async function resetDb() {
-  await pool.query(`TRUNCATE users, webhook_events, audit_logs, idempotency_keys RESTART IDENTITY CASCADE`);
+  await pool.query(`TRUNCATE users, jobs, webhook_events, audit_logs, idempotency_keys RESTART IDENTITY CASCADE`);
 }
 export interface Actor { id: string; token: string; email: string }
 export async function makeUser(role: 'tenant' | 'owner' | 'broker' | 'facility_manager' | 'admin'): Promise<Actor> {

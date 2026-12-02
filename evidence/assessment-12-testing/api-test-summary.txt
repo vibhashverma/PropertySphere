@@ -1,2 +1,2 @@
- Test Files  3 passed (3)
-      Tests  36 passed (36)
+ Test Files  4 passed (4)
+      Tests  49 passed (49)

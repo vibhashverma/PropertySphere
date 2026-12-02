@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { pool, tx, type Q } from '../db/pool.js';
 import { HttpError, conflict, notFound, parse, uuid, wrap } from '../lib/http.js';
 import { audit, authenticate, me, propertyAccess, requireManage, requireRole, unitProperty, type AuthUser } from '../lib/auth.js';
+import { enqueue } from '../jobs/queue.js';
 import { managerScope, verifyHmac } from './leasing.js';
 
 const r = Router();
@@ -81,6 +82,8 @@ r.post('/webhooks/payments', wrap(async (req, res) => {
         `UPDATE rent_schedules SET paid_amount=paid_amount+$2,
            status=CASE WHEN paid_amount+$2 >= amount THEN 'paid' ELSE 'partial' END WHERE id=$1`, [p.schedule_id, p.amount]);
     } else await c.query("UPDATE deposits SET status='held', updated_at=now() WHERE lease_id=$1", [p.lease_id]);
+    const t = (await c.query('SELECT tenant_id FROM leases WHERE id=$1', [p.lease_id])).rows[0];
+    await enqueue(c, 'notify', { userId: t.tenant_id, kind: 'payment.received', title: 'Payment received', body: `We received your ${p.kind} payment of ${p.amount}.`, dedupeKey: `payment:${p.id}:received` }, { dedupeKey: `job:payment:${p.id}:received` });
     return 'applied';
   });
   res.json({ received: true, result });
@@ -152,6 +155,8 @@ r.post('/maintenance/:id/status', authenticate, wrap(async (req, res) => {
     if (b.to === 'resolved' && !b.resolution) throw new HttpError(400, 'validation_error', 'resolution is required');
     const up = (await c.query('UPDATE maintenance_requests SET status=$2, resolution=COALESCE($3,resolution), cost=COALESCE($4,cost) WHERE id=$1 RETURNING *', [id, b.to, b.resolution ?? null, b.cost ?? null])).rows[0];
     await c.query('INSERT INTO maintenance_history(request_id,actor_id,from_status,to_status,note) VALUES ($1,$2,$3,$4,$5)', [id, u.id, m.status, b.to, b.note ?? null]);
+    if (u.id !== m.tenant_id)
+      await enqueue(c, 'notify', { userId: m.tenant_id, kind: `maintenance.${b.to}`, title: `Maintenance request ${b.to.replace('_', ' ')}`, body: m.category, dedupeKey: `maintenance:${id}:${b.to}` }, { dedupeKey: `job:maintenance:${id}:${b.to}` });
     return up;
   });
   res.json(out);

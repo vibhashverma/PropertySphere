@@ -11,6 +11,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${WEB}`, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
   webServer: [
     { command: process.platform === 'win32' ? '"./.venv/Scripts/python.exe" -m uvicorn app.main:app --port 8200 --log-level warning' : '.venv/bin/python -m uvicorn app.main:app --port 8200 --log-level warning', cwd: '../property-analytics', url: `http://localhost:${ANALYTICS}/ready`, reuseExistingServer: false, timeout: 60_000 },
+    { command: 'npm run worker', cwd: '../property-api', env: { WORKER_PORT: '4301', WORKER_POLL_MS: '300' }, url: 'http://localhost:4301/ready', reuseExistingServer: false, timeout: 60_000 },
     { command: 'npm run start', cwd: '../property-api', env: { PORT: String(API), ANALYTICS_URL: `http://localhost:${ANALYTICS}` }, url: `http://localhost:${API}/ready`, reuseExistingServer: false, timeout: 60_000 },
     { command: 'npm run build && npm run start', cwd: '.', env: { API_URL: `http://localhost:${API}` }, url: `http://localhost:${WEB}`, reuseExistingServer: false, timeout: 240_000 },
   ],
