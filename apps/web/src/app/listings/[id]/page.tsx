@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { api, errMsg, money } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -41,21 +41,25 @@ export default function ListingPage() {
 
   const [app, setApp] = useState({ desiredStart: '', desiredEnd: '', monthlyIncome: '' });
   const [appErr, setAppErr] = useState<Record<string, string>>({});
+  // One key per form fill: a double-click or a retry after a timeout returns the original application instead of an error.
+  const applyKey = useRef(crypto.randomUUID());
   const apply = useMutation({
-    mutationFn: (b: object) => api('/applications', { body: { unitId: l.unit_id, ...b } }),
-    onSuccess: () => toast('Application submitted. Track it in your dashboard.'),
+    mutationFn: (b: object) => api('/applications', { body: { unitId: l.unit_id, ...b }, headers: { 'Idempotency-Key': applyKey.current } }),
+    onSuccess: (r: { replay?: boolean }) => { toast(r.replay ? 'Your application was already submitted.' : 'Application submitted. Track it in your dashboard.'); applyKey.current = crypto.randomUUID(); },
     onError: (e) => toast(errMsg(e), 'err'),
   });
 
   if (isLoading) return <Loading />;
   if (error) return <ErrorBox error={error} retry={() => refetch()} />;
   const isTenant = user?.role === 'tenant';
+  const leased = l.available === false;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
       <div className="space-y-4">
         <Link href="/" className="text-sm text-blue-800 hover:underline">← Back to search</Link>
         <h1 className="text-2xl font-bold">{l.title}</h1>
+        {leased && <p role="status" className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">This unit is currently leased. Visits and applications are closed for dates that overlap the current lease; you can still send an inquiry.</p>}
         <p className="text-slate-600">{l.property_name} · Unit {l.unit_number} · {l.address_line}, {l.city}</p>
         <Card>
           <p className="text-2xl font-semibold">{money(l.monthly_rent)}<span className="text-base font-normal text-slate-500"> /month</span></p>
@@ -89,7 +93,7 @@ export default function ListingPage() {
 
         {!user && <Card><p className="text-sm"><Link className="text-blue-800 underline" href="/login">Sign in</Link> or <Link className="text-blue-800 underline" href="/register">register</Link> as a tenant to book a visit or apply.</p></Card>}
         {user && !isTenant && <Card><p className="text-sm text-slate-600">Visits and applications are for tenant accounts.</p></Card>}
-        {isTenant && (
+        {isTenant && !leased && (
           <>
             <Card>
               <h2 className="mb-2 font-semibold">Book a visit</h2>

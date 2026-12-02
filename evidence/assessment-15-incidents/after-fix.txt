@@ -1,0 +1,110 @@
+
+ RUN  v2.1.9 C:/Users/hp/Desktop/PropertySphere/apps/property-api
+
+applied 001_init.sql
+applied 002_jobs_notifications.sql
+applied 003_incident_hardening.sql
+stdout | test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease
+[snapshot] active lease on unit: [{"id":"6bc51f6d-cfb6-467b-a8df-6bb1f3566e8a","status":"active","start_date":"2027-01-01","end_date":"2027-12-31"}]
+[snapshot] listing still published: [{"id":"c20433d7-e911-48ae-a200-46529f19ee03","status":"published"}]
+
+stdout | test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease
+[observed] GET /listings/:id -> 200 {"available":false}
+
+stdout | test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease
+[observed] POST visit -> 409
+
+stdout | test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease
+[observed] POST application (overlapping dates) -> 409 unit_not_available
+
+stdout | test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > activating a lease automatically rejects competing open applications for the overlapping period (and tells them)
+[snapshot] competing applications after activation: [{"id":"0eb9d694-6ba7-44e4-b921-b19acd05d7c7","status":"submitted","decision_reason":null},{"id":"63c1952c-6f43-45a3-ad8d-6838a6f62e0b","status":"rejected","decision_reason":"The unit was leased to another applicant for an overlapping period"}]
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > a client retry after a timeout gets the ORIGINAL application back (Idempotency-Key), not a confusing 409
+[observed] first 201 retry 200 true
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > a double-clicked visit request creates one visit
+[snapshot] visits: [{"id":"27115b18-b548-423b-9da8-f0b0aa7dfaae","status":"requested","scheduled_at":"2026-12-03T10:08:02.384Z"}]
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > schema drift (INJECTED FAULT: database restored from a backup that lacks the unique index) > is detected by /ready, duplicates are cleaned with an audit trail, and the index can be restored
+[snapshot] duplicate open applications (REPRODUCED): [{"id":"9e6a48ff-f174-4e02-8f39-779c7df7fefb","status":"submitted","created_at":"2026-12-02T10:08:02.998Z"},{"id":"1ef63be5-5022-4463-ad48-1bbb48faf642","status":"submitted","created_at":"2026-12-02T10:08:03.003Z"},{"id":"66635c39-61b8-4919-b13a-2052c3b32efa","status":"submitted","created_at":"2026-12-02T10:08:03.007Z"}]
+[observed] statuses with index missing: [ 201, 201, 201 ]
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > schema drift (INJECTED FAULT: database restored from a backup that lacks the unique index) > is detected by /ready, duplicates are cleaned with an audit trail, and the index can be restored
+[observed] /ready -> 503 {"status":"schema_drift","missing":["applications_open_uq"]}
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > schema drift (INJECTED FAULT: database restored from a backup that lacks the unique index) > is detected by /ready, duplicates are cleaned with an audit trail, and the index can be restored
+[observed] dedupe result: {"withdrawn":2}
+[snapshot] after cleanup: [{"status":"withdrawn","c":2},{"status":"submitted","c":1}]
+
+stdout | test/incidents.test.ts > INC-003 rent payment mismatch > refuses payments above the outstanding balance, on paid installments, and when in-flight payments already cover it
+[observed] pay 99999 on a 1500 installment -> 409 exceeds_outstanding
+
+stdout | test/incidents.test.ts > INC-003 rent payment mismatch > a deposit can only be paid in full: a partial payment can no longer mark it as held
+[observed] partial deposit payment -> 409 deposit_amount_mismatch
+
+stdout | test/incidents.test.ts > INC-003 rent payment mismatch > a late "succeeded" callback for a payment the reconciler already expired is APPLIED and flagged, not dropped
+[snapshot] payment after reconcile: [{"status":"failed","failure_reason":"expired"}]
+
+stdout | test/incidents.test.ts > INC-003 rent payment mismatch > a late "succeeded" callback for a payment the reconciler already expired is APPLIED and flagged, not dropped
+[observed] late webhook -> 200 {"received":true,"result":"applied_late"}
+[snapshot] installment: [{"status":"paid","paid_amount":"1500.00"}]
+
+stdout | test/incidents.test.ts > INC-003 rent payment mismatch > legacy overlapping pending payments settle without over-crediting; the excess is audited; ledger reconciles
+[snapshot] installment after two settlements: [{"status":"paid","paid_amount":"1500.00","amount":"1500.00"}]
+[observed] paid_amount = 1500.00 (installment amount 1500.00)
+[snapshot] overpayment audit: [{"detail":{"owed":"0.00","excess":"1500.00","received":"1500.00","scheduleId":"42850f48-3658-4e60-9456-948102b1feef"}}]
+
+stdout | test/incidents.test.ts > INC-004 document exposure > a deactivated account loses access immediately (live access token cannot download documents)
+[observed] deactivate -> 204
+
+stdout | test/incidents.test.ts > INC-004 document exposure > a deactivated account loses access immediately (live access token cannot download documents)
+[observed] download with the old token after deactivation -> 401 account_disabled
+
+stdout | test/incidents.test.ts > INC-004 document exposure > every download and every denial is attributable (blast-radius query works)
+[snapshot] who touched the document: [{"action":"document.upload","has_actor":true,"has_request":true},{"action":"document.download","has_actor":true,"has_request":true},{"action":"document.download","has_actor":true,"has_request":true},{"action":"document.denied","has_actor":true,"has_request":true}]
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > a declined signature is recoverable: re-send, tenant signs the new request, lease activates
+[snapshot] after decline: [{"status":"pending_signature","signature_status":"declined"}]
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > a declined signature is recoverable: re-send, tenant signs the new request, lease activates
+[observed] resend -> 200 sent
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > a declined signature is recoverable: re-send, tenant signs the new request, lease activates
+[observed] sandbox sign on 2nd request -> {"received":true,"duplicate":false}
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > an out-of-order "signed" event cannot overturn a decline
+[observed] stale signed after declined -> 409 invalid_state
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > a lease whose term has already ended cannot be activated; the rejection is audited; nothing is written
+[observed] activate past-term lease -> 409 lease_period_ended
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > a lease whose term has already ended cannot be activated; the rejection is audited; nothing is written
+[snapshot] activation rejection audit: [{"action":"lease.activation_rejected","detail":{"code":"lease_period_ended","message":"The lease term has already ended; prepare a new lease with current dates"}}]
+
+ ✓ test/incidents.test.ts (19 tests) 14545ms
+   ✓ INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease 1006ms
+   ✓ INC-001 incorrect availability: a leased unit still looks rentable > dates after the lease ends are still bookable 798ms
+   ✓ INC-001 incorrect availability: a leased unit still looks rentable > activating a lease automatically rejects competing open applications for the overlapping period (and tells them) 908ms
+   ✓ INC-002 duplicate application > a client retry after a timeout gets the ORIGINAL application back (Idempotency-Key), not a confusing 409 625ms
+   ✓ INC-002 duplicate application > five concurrent submits with one key produce exactly one row and one id 683ms
+   ✓ INC-002 duplicate application > a double-clicked visit request creates one visit 599ms
+   ✓ INC-002 duplicate application > schema drift (INJECTED FAULT: database restored from a backup that lacks the unique index) > is detected by /ready, duplicates are cleaned with an audit trail, and the index can be restored 922ms
+   ✓ INC-003 rent payment mismatch > refuses payments above the outstanding balance, on paid installments, and when in-flight payments already cover it 686ms
+   ✓ INC-003 rent payment mismatch > a deposit can only be paid in full: a partial payment can no longer mark it as held 664ms
+   ✓ INC-003 rent payment mismatch > a late "succeeded" callback for a payment the reconciler already expired is APPLIED and flagged, not dropped 703ms
+   ✓ INC-003 rent payment mismatch > legacy overlapping pending payments settle without over-crediting; the excess is audited; ledger reconciles 714ms
+   ✓ INC-004 document exposure > a deactivated account loses access immediately (live access token cannot download documents) 871ms
+   ✓ INC-004 document exposure > only admins can deactivate, never themselves 693ms
+   ✓ INC-004 document exposure > role changes take effect immediately (role is read from the database, not trusted from the token) 730ms
+   ✓ INC-004 document exposure > every download and every denial is attributable (blast-radius query works) 803ms
+   ✓ INC-004 document exposure > logs never contain tokens, document contents or raw bodies 959ms
+   ✓ INC-005 failed lease workflow > a declined signature is recoverable: re-send, tenant signs the new request, lease activates 673ms
+   ✓ INC-005 failed lease workflow > an out-of-order "signed" event cannot overturn a decline 764ms
+   ✓ INC-005 failed lease workflow > a lease whose term has already ended cannot be activated; the rejection is audited; nothing is written 738ms
+
+ Test Files  1 passed (1)
+      Tests  19 passed (19)
+   Start at  15:37:54
+   Duration  18.03s (transform 453ms, setup 0ms, collect 1.71s, tests 14.54s, environment 0ms, prepare 290ms)
+

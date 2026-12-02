@@ -1,6 +1,7 @@
 import express from 'express';
 import helmet from 'helmet';
 import { pool } from './db/pool.js';
+import { missingInvariants } from './db/maintenance.js';
 import { errorHandler, log, requestId } from './lib/http.js';
 import auth from './modules/auth.js';
 import properties from './modules/properties.js';
@@ -33,7 +34,12 @@ export function createApp() {
 
   app.get('/health', (_req, res) => res.json({ status: 'ok' }));
   app.get('/ready', async (_req, res) => {
-    try { await pool.query('SELECT 1'); res.json({ status: 'ready' }); } catch { res.status(503).json({ status: 'db_unavailable' }); }
+    try {
+      await pool.query('SELECT 1');
+      const missing = await missingInvariants(pool); // restored backup / manual change dropped a safety constraint?
+      if (missing.length) { log('error', 'schema drift: required constraint missing', { missing }); return void res.status(503).json({ status: 'schema_drift', missing }); }
+      res.json({ status: 'ready' });
+    } catch { res.status(503).json({ status: 'db_unavailable' }); }
   });
 
   const v1 = express.Router();

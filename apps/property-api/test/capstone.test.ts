@@ -46,12 +46,20 @@ describe('capstone: no overlapping active leases / application != tenancy', () =
   it('rejects an overlapping active lease on the same unit; allows non-overlapping', async () => {
     const owner = await makeUser('owner'), t1 = await makeUser('tenant'), t2 = await makeUser('tenant'), t3 = await makeUser('tenant');
     const { unitId } = await seedListing(owner);
+    // all three are prepared while the unit is still free (applications are refused once an overlapping lease is active)
     const l1 = await readyLease(owner, t1, unitId, '2027-01-01', '2027-06-30');
-    expect((await api().post(`${API}/leases/${l1.leaseId}/activate`).set(auth(owner))).status).toBe(201);
     const l2 = await readyLease(owner, t2, unitId, '2027-06-30', '2027-12-31'); // shares boundary day 06-30
+    const l3 = await readyLease(owner, t3, unitId, '2027-07-01', '2027-12-31'); // adjacent to l1, overlaps l2
+    expect((await api().post(`${API}/leases/${l1.leaseId}/activate`).set(auth(owner))).status).toBe(201);
+    // INC-001: activation closed out l2 (overlapping) automatically and left l3 (adjacent) alone
+    expect((await pool.query('SELECT status FROM applications WHERE id=$1', [l2.applicationId])).rows[0].status).toBe('rejected');
+    expect((await pool.query('SELECT status FROM leases WHERE id=$1', [l2.leaseId])).rows[0].status).toBe('terminated');
+    expect((await pool.query('SELECT status FROM applications WHERE id=$1', [l3.applicationId])).rows[0].status).toBe('approved');
+    // defence in depth: even if l2 were somehow resurrected (stale data / manual edit), activation still refuses the overlap
+    await pool.query("UPDATE applications SET status='approved' WHERE id=$1", [l2.applicationId]);
+    await pool.query("UPDATE leases SET status='pending_signature' WHERE id=$1", [l2.leaseId]);
     const r = await api().post(`${API}/leases/${l2.leaseId}/activate`).set(auth(owner));
     expect(r.status).toBe(409); expect(r.body.error.code).toBe('lease_overlap');
-    const l3 = await readyLease(owner, t3, unitId, '2027-07-01', '2027-12-31'); // adjacent, not overlapping
     expect((await api().post(`${API}/leases/${l3.leaseId}/activate`).set(auth(owner))).status).toBe(201);
   });
 

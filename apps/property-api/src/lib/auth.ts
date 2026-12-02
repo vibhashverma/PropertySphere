@@ -9,16 +9,23 @@ export interface AuthUser { id: string; role: Role; email: string }
 const secret = () => process.env.JWT_SECRET!;
 export const signAccess = (u: AuthUser) => jwt.sign(u, secret(), { expiresIn: '15m' });
 
-export function authenticate(req: Request, _res: Response, next: NextFunction) {
+/**
+ * Verifies the JWT, then loads the account from the database on every request: a deactivated account or a changed role takes
+ * effect IMMEDIATELY instead of after the 15-minute token lifetime (one primary-key lookup per request; accepted trade-off).
+ */
+export async function authenticate(req: Request, _res: Response, next: NextFunction) {
   const h = req.headers.authorization;
   if (!h?.startsWith('Bearer ')) return next(new HttpError(401, 'unauthenticated', 'Authentication required'));
+  let id: string;
+  try { id = (jwt.verify(h.slice(7), secret()) as AuthUser).id; } catch { return next(new HttpError(401, 'unauthenticated', 'Invalid or expired token')); }
   try {
-    const p = jwt.verify(h.slice(7), secret()) as AuthUser;
-    (req as any).user = { id: p.id, role: p.role, email: p.email };
+    const { rows } = await pool.query('SELECT id, email, role, active FROM users WHERE id=$1', [id]);
+    const u = rows[0];
+    if (!u) return next(new HttpError(401, 'unauthenticated', 'Invalid or expired token'));
+    if (!u.active) return next(new HttpError(401, 'account_disabled', 'This account has been disabled'));
+    (req as any).user = { id: u.id, role: u.role, email: u.email } satisfies AuthUser;
     next();
-  } catch {
-    next(new HttpError(401, 'unauthenticated', 'Invalid or expired token'));
-  }
+  } catch (e) { next(e); }
 }
 export const me = (req: Request) => (req as any).user as AuthUser;
 export const requireRole = (...roles: Role[]) => (req: Request, _res: Response, next: NextFunction) =>

@@ -475,6 +475,10 @@
       "Application": {
         "type": "object",
         "properties": {
+          "replay": {
+            "type": "boolean",
+            "description": "true when an Idempotency-Key retry returned the original"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -690,6 +694,12 @@
       "Payment": {
         "type": "object",
         "properties": {
+          "applied_amount": {
+            "type": "string",
+            "pattern": "^-?\\d+(\\.\\d{1,2})?$",
+            "description": "Exact decimal string (never a float)",
+            "example": "0.00"
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -1423,6 +1433,158 @@
           }
         },
         "description": "**Roles:** admin"
+      }
+    },
+    "/auth/admin/users/{id}/deactivate": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Disable an account immediately",
+        "operationId": "post_auth_admin_users_id_deactivate",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Validation error (`validation_error`) or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but role not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found — also returned when the caller has no access to an existing resource (no existence leak)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict / illegal state transition / business rule (e.g. `lease_overlap`, `application_not_approved`, `contract_incomplete`, `duplicate_application`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "Blocks login and refresh, revokes all refresh tokens, and — because every request re-checks the account in the database — invalidates live access tokens at once. An admin cannot deactivate themselves (409 `cannot_deactivate_self`).\n\n**Roles:** admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/auth/admin/users/{id}/reactivate": {
+      "post": {
+        "tags": [
+          "Admin"
+        ],
+        "summary": "Re-enable an account",
+        "operationId": "post_auth_admin_users_id_reactivate",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          },
+          "400": {
+            "description": "Validation error (`validation_error`) or malformed id",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing/invalid/expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Authenticated but role not permitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found — also returned when the caller has no access to an existing resource (no existence leak)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Roles:** admin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
       }
     },
     "/auth/admin/audit": {
@@ -2701,12 +2863,17 @@
                     },
                     "property_name": {
                       "type": "string"
+                    },
+                    "available": {
+                      "type": "boolean",
+                      "description": "false while an active lease extends past the listing available date; visits and applications are then refused"
                     }
                   },
                   "required": [
                     "id",
                     "title",
-                    "monthly_rent"
+                    "monthly_rent",
+                    "available"
                   ]
                 }
               }
@@ -3082,7 +3249,7 @@
             }
           }
         },
-        "description": "**Roles:** tenant",
+        "description": "Refused with `unit_not_available` while the unit is leased and `duplicate_visit` for an identical open request.\n\n**Roles:** tenant",
         "parameters": [
           {
             "name": "id",
@@ -3325,7 +3492,19 @@
             }
           }
         },
-        "description": "Does NOT reserve the unit or create a tenancy. One open application per applicant per unit (`duplicate_application`).\n\n**Roles:** tenant",
+        "description": "Does NOT reserve the unit or create a tenancy. One open application per applicant per unit (`duplicate_application`). Refused with `unit_not_available` when an active lease overlaps the requested period. Send an optional `Idempotency-Key`: a retry with the same key and body returns the ORIGINAL application (200, `replay:true`); same key with a different body → 409 `idempotency_mismatch`.\n\n**Roles:** tenant",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            }
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -3796,7 +3975,7 @@
             }
           }
         },
-        "description": "**Roles:** managers",
+        "description": "Also the recovery path after a declined signature: re-sending starts a new attempt.\n\n**Roles:** managers",
         "parameters": [
           {
             "name": "id",
@@ -3864,7 +4043,7 @@
             }
           }
         },
-        "description": "Atomic and idempotent. Requires: approved application (new leases), signed contract, and NO overlapping active lease on the unit (row lock + DB exclusion constraint). 201 on first activation, 200 with `replay:true` on retry. Creates rent schedule and deposit record.\n\n**Roles:** managers",
+        "description": "Atomic and idempotent. Requires: approved application (new leases), signed contract, and NO overlapping active lease on the unit (row lock + DB exclusion constraint). 201 on first activation, 200 with `replay:true` on retry. Creates rent schedule and deposit record. Also refused with `lease_period_ended` when the term has already passed, and closes out competing open applications for the overlapping period. Every 409 rejection is written to the audit log (`lease.activation_rejected`).\n\n**Roles:** managers",
         "parameters": [
           {
             "name": "id",
@@ -4337,7 +4516,7 @@
             }
           }
         },
-        "description": "Requires `Idempotency-Key`. Same key + same body → original payment (200, `replay:true`); same key + different body → 409. Money is applied only when the signed provider webhook arrives.\n\n**Roles:** tenant",
+        "description": "Requires `Idempotency-Key`. Same key + same body → original payment (200, `replay:true`); same key + different body → 409. Refused when the installment/deposit is already paid (`already_paid`), when the amount exceeds what is still payable after payments in progress (`exceeds_outstanding`), or when a deposit is not paid in full (`deposit_amount_mismatch`). Money is applied only when the signed provider webhook arrives.\n\n**Roles:** tenant",
         "parameters": [
           {
             "name": "Idempotency-Key",
@@ -5740,7 +5919,7 @@
             }
           }
         },
-        "description": "Signed like the e-sign webhook. Result is one of `applied`, `duplicate`, `already_settled`, `failed`, `mismatch` (amount differs from the expected payment → not applied, audited).",
+        "description": "Signed like the e-sign webhook. Result is one of `applied`, `applied_late` (provider settled a payment the reconciler had already expired — applied and audited), `duplicate`, `already_settled`, `failed`, `mismatch` (amount differs from the expected payment → not applied, audited). Credit is capped at what is still owed; any excess is audited as `payment.overpayment`.",
         "requestBody": {
           "required": true,
           "content": {

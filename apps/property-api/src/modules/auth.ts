@@ -83,6 +83,25 @@ r.post('/admin/users', authenticate, requireRole('admin'), wrap(async (req, res)
   await audit(pool, req, 'user.create', 'user', rows[0].id, { role: b.role });
   res.status(201).json(rows[0]);
 }));
+// Cut off an account NOW: disables login/refresh, revokes every refresh token, and (because authenticate checks the DB) kills live access tokens.
+r.post('/admin/users/:id/deactivate', authenticate, requireRole('admin'), wrap(async (req, res) => {
+  const id = parse(z.string().uuid(), req.params.id);
+  if (id === me(req).id) throw new HttpError(409, 'cannot_deactivate_self', 'You cannot deactivate your own account');
+  await tx(async (c) => {
+    const u = await c.query('UPDATE users SET active=false WHERE id=$1 RETURNING id', [id]);
+    if (!u.rowCount) throw new HttpError(404, 'not_found', 'User not found');
+    await c.query('UPDATE refresh_tokens SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL', [id]);
+    await audit(c, req, 'user.deactivate', 'user', id);
+  });
+  res.status(204).end();
+}));
+r.post('/admin/users/:id/reactivate', authenticate, requireRole('admin'), wrap(async (req, res) => {
+  const id = parse(z.string().uuid(), req.params.id);
+  const u = await pool.query('UPDATE users SET active=true WHERE id=$1 RETURNING id', [id]);
+  if (!u.rowCount) throw new HttpError(404, 'not_found', 'User not found');
+  await audit(pool, req, 'user.reactivate', 'user', id);
+  res.status(204).end();
+}));
 r.get('/admin/users', authenticate, requireRole('admin'), wrap(async (_req, res) => {
   res.json((await pool.query('SELECT id,email,full_name,role,active,created_at FROM users ORDER BY created_at DESC LIMIT 200')).rows);
 }));

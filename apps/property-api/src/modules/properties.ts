@@ -165,7 +165,8 @@ r.get('/listings/:id', wrap(async (req, res) => {
   const id = parse(uuid, req.params.id);
   const { rows } = await pool.query(
     `SELECT l.id,l.title,l.description,l.monthly_rent,l.deposit_amount,l.available_from,l.status,u.id AS unit_id,u.unit_number,u.bedrooms,u.bathrooms,u.area_sqft,u.amenities,
-            p.name AS property_name,p.property_type,p.city,p.address_line,p.latitude,p.longitude
+            p.name AS property_name,p.property_type,p.city,p.address_line,p.latitude,p.longitude,
+            NOT EXISTS (SELECT 1 FROM leases ls WHERE ls.unit_id=u.id AND ls.status='active' AND ls.end_date >= l.available_from) AS available
      FROM listings l JOIN units u ON u.id=l.unit_id JOIN properties p ON p.id=u.property_id WHERE l.id=$1 AND l.status='published'`, [id]);
   if (!rows[0]) throw notFound('Listing');
   res.json(rows[0]);

@@ -1,7 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { api, fmtDate } from '@/lib/api';
-import { Badge, Button, Card, Field, PageTitle, Select } from '@/components/ui';
+import { Badge, Button, Card, ConfirmButton, Field, PageTitle, Select } from '@/components/ui';
 import { ListView, useAction, useList } from '@/components/data';
 
 export default function UsersPage() {
@@ -24,6 +24,10 @@ export default function UsersPage() {
       <ListView q={q} empty="No users." cols={[
         { header: 'Name', cell: (u) => u.full_name }, { header: 'Email', cell: (u) => u.email },
         { header: 'Role', cell: (u) => <Badge value={u.role} /> }, { header: 'Created', cell: (u) => fmtDate(u.created_at) },
+        { header: 'Status', cell: (u) => (u.active ? <Badge value="active" /> : <Badge value="disabled" />) },
+        { header: '', cell: (u) => (u.active
+          ? <ConfirmButton variant="danger" message={`Disable ${u.email}? Their sessions end immediately.`} onConfirm={() => run(() => api(`/auth/admin/users/${u.id}/deactivate`, { method: 'POST', body: {} }), 'Account disabled')}>Disable</ConfirmButton>
+          : <Button variant="secondary" onClick={() => run(() => api(`/auth/admin/users/${u.id}/reactivate`, { method: 'POST', body: {} }), 'Account re-enabled')}>Re-enable</Button>) },
       ]} />
     </div>
   );

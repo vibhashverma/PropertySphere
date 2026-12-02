@@ -1,0 +1,366 @@
+
+ RUN  v2.1.9 C:/Users/hp/Desktop/PropertySphere/apps/property-api
+
+applied 001_init.sql
+applied 002_jobs_notifications.sql
+stdout | test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease
+[snapshot] active lease on unit: [{"id":"0206ec98-83f3-44f9-a141-b855b3588d88","status":"active","start_date":"2027-01-01","end_date":"2027-12-31"}]
+[snapshot] listing still published: [{"id":"dcc8dd6c-90c3-4ac7-887f-89af5730a952","status":"published"}]
+
+stdout | test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease
+[observed] GET /listings/:id -> 200 {}
+
+stdout | test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > activating a lease automatically rejects competing open applications for the overlapping period (and tells them)
+[snapshot] competing applications after activation: [{"id":"894d4d2e-6365-425f-8bbb-5880cbe20125","status":"submitted","decision_reason":null},{"id":"c21b8af4-6558-4d83-b440-de06d136f379","status":"submitted","decision_reason":null}]
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > a client retry after a timeout gets the ORIGINAL application back (Idempotency-Key), not a confusing 409
+[observed] first 201 retry 409 duplicate_application
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > a double-clicked visit request creates one visit
+[snapshot] visits: [{"id":"e7d8bec6-1768-48bd-8b47-db5eef7e1653","status":"requested","scheduled_at":"2026-12-03T09:56:59.648Z"},{"id":"82c61c0f-ab69-40a3-bead-59a20f7b6fba","status":"requested","scheduled_at":"2026-12-03T09:56:59.648Z"},{"id":"18e494b3-4bb8-4fdb-80af-b7315c6f7f8d","status":"requested","scheduled_at":"2026-12-03T09:56:59.648Z"}]
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > schema drift (INJECTED FAULT: database restored from a backup that lacks the unique index) > is detected by /ready, duplicates are cleaned with an audit trail, and the index can be restored
+[snapshot] duplicate open applications (REPRODUCED): [{"id":"9b6877b5-55b9-4069-85ac-eb40dbb25f1e","status":"submitted","created_at":"2026-12-02T09:57:00.323Z"},{"id":"b496929c-2335-4ce1-93e0-7d553e563dce","status":"submitted","created_at":"2026-12-02T09:57:00.325Z"},{"id":"6cb3fb77-aa2b-409d-b64d-5892f266f9c4","status":"submitted","created_at":"2026-12-02T09:57:00.327Z"}]
+[observed] statuses with index missing: [ 201, 201, 201 ]
+
+stdout | test/incidents.test.ts > INC-002 duplicate application > schema drift (INJECTED FAULT: database restored from a backup that lacks the unique index) > is detected by /ready, duplicates are cleaned with an audit trail, and the index can be restored
+[observed] /ready -> 200 {"status":"ready"}
+
+stdout | test/incidents.test.ts > INC-003 rent payment mismatch > refuses payments above the outstanding balance, on paid installments, and when in-flight payments already cover it
+[observed] pay 99999 on a 1500 installment -> 201 ACCEPTED
+
+stdout | test/incidents.test.ts > INC-003 rent payment mismatch > legacy overlapping pending payments settle without over-crediting; the excess is audited; ledger reconciles
+[snapshot] installment after two settlements: [{"status":"paid","paid_amount":"3000.00","amount":"1500.00"}]
+[observed] paid_amount = 3000.00 (installment amount 1500.00)
+
+stdout | test/incidents.test.ts > INC-004 document exposure > a deactivated account loses access immediately (live access token cannot download documents)
+[observed] deactivate -> 404
+
+stdout | test/incidents.test.ts > INC-004 document exposure > every download and every denial is attributable (blast-radius query works)
+[snapshot] who touched the document: [{"action":"document.upload","has_actor":true,"has_request":true},{"action":"document.download","has_actor":true,"has_request":true},{"action":"document.download","has_actor":true,"has_request":true},{"action":"document.denied","has_actor":true,"has_request":true}]
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > a declined signature is recoverable: re-send, tenant signs the new request, lease activates
+[snapshot] after decline: [{"status":"pending_signature","signature_status":"declined"}]
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > a declined signature is recoverable: re-send, tenant signs the new request, lease activates
+[observed] resend -> 200 declined
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > an out-of-order "signed" event cannot overturn a decline
+[observed] stale signed after declined -> 200 {"received":true,"duplicate":false}
+
+stdout | test/incidents.test.ts > INC-005 failed lease workflow > a lease whose term has already ended cannot be activated; the rejection is audited; nothing is written
+[observed] activate past-term lease -> 201 active
+
+ ❯ test/incidents.test.ts (18 tests | 15 failed) 15066ms
+   × INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease 1221ms
+     → expected undefined to be false // Object.is equality
+   ✓ INC-001 incorrect availability: a leased unit still looks rentable > dates after the lease ends are still bookable 875ms
+   × INC-001 incorrect availability: a leased unit still looks rentable > activating a lease automatically rejects competing open applications for the overlapping period (and tells them) 917ms
+     → expected 'submitted' to be 'rejected' // Object.is equality
+   × INC-002 duplicate application > a client retry after a timeout gets the ORIGINAL application back (Idempotency-Key), not a confusing 409 708ms
+     → expected 409 to be 200 // Object.is equality
+   × INC-002 duplicate application > five concurrent submits with one key produce exactly one row and one id 891ms
+     → expected 2 to be 1 // Object.is equality
+   × INC-002 duplicate application > a double-clicked visit request creates one visit 606ms
+     → expected [ …(3) ] to have a length of 1 but got 3
+   × INC-002 duplicate application > schema drift (INJECTED FAULT: database restored from a backup that lacks the unique index) > is detected by /ready, duplicates are cleaned with an audit trail, and the index can be restored 934ms
+     → expected 200 to be 503 // Object.is equality
+   × INC-003 rent payment mismatch > refuses payments above the outstanding balance, on paid installments, and when in-flight payments already cover it 770ms
+     → expected 201 to be 409 // Object.is equality
+   × INC-003 rent payment mismatch > a late "succeeded" callback for a payment the reconciler already expired is APPLIED and flagged, not dropped 783ms
+     → column "failure_reason" does not exist
+   × INC-003 rent payment mismatch > legacy overlapping pending payments settle without over-crediting; the excess is audited; ledger reconciles 815ms
+     → expected '3000.00' to be '1500.00' // Object.is equality
+   × INC-004 document exposure > a deactivated account loses access immediately (live access token cannot download documents) 793ms
+     → expected 404 to be 204 // Object.is equality
+   × INC-004 document exposure > only admins can deactivate, never themselves 742ms
+     → expected 404 to be 403 // Object.is equality
+   × INC-004 document exposure > role changes take effect immediately (role is read from the database, not trusted from the token) 824ms
+     → expected 201 to be 403 // Object.is equality
+   ✓ INC-004 document exposure > every download and every denial is attributable (blast-radius query works) 933ms
+   ✓ INC-004 document exposure > logs never contain tokens, document contents or raw bodies 958ms
+   × INC-005 failed lease workflow > a declined signature is recoverable: re-send, tenant signs the new request, lease activates 690ms
+     → expected 'declined' to be 'sent' // Object.is equality
+   × INC-005 failed lease workflow > an out-of-order "signed" event cannot overturn a decline 821ms
+     → expected 200 to be 409 // Object.is equality
+   × INC-005 failed lease workflow > a lease whose term has already ended cannot be activated; the rejection is audited; nothing is written 781ms
+     → expected 201 to be 409 // Object.is equality
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > detail page, visits and applications all refuse a unit that is under an active lease
+AssertionError: expected undefined to be false // Object.is equality
+
+- Expected: 
+false
+
++ Received: 
+undefined
+
+ ❯ test/incidents.test.ts:37:35
+     35|     const detail = await api().get(`${API}/listings/${s.listingId}`);
+     36|     console.log('[observed] GET /listings/:id ->', detail.status, JSON…
+     37|     expect(detail.body.available).toBe(false);                        …
+       |                                   ^
+     38|     const visit = await api().post(`${API}/listings/${s.listingId}/vis…
+     39|     console.log('[observed] POST visit ->', visit.status);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-001 incorrect availability: a leased unit still looks rentable > activating a lease automatically rejects competing open applications for the overlapping period (and tells them)
+AssertionError: expected 'submitted' to be 'rejected' // Object.is equality
+
+Expected: "rejected"
+Received: "submitted"
+
+ ❯ test/incidents.test.ts:63:52
+     61|     await api().post(`${API}/leases/${leaseId}/activate`).set(auth(o));
+     62|     const rows = await snap('competing applications after activation',…
+     63|     expect(rows.find((r) => r.id === b.id).status).toBe('rejected');
+       |                                                    ^
+     64|     expect(rows.find((r) => r.id === b.id).decision_reason).toMatch(/l…
+     65|     expect(rows.find((r) => r.id === c.id).status).toBe('submitted');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-002 duplicate application > a client retry after a timeout gets the ORIGINAL application back (Idempotency-Key), not a confusing 409
+AssertionError: expected 409 to be 200 // Object.is equality
+
+- Expected
++ Received
+
+- 200
++ 409
+
+ ❯ test/incidents.test.ts:81:26
+     79|     console.log('[observed] first', first.status, 'retry', retry.statu…
+     80|     expect(first.status).toBe(201);
+     81|     expect(retry.status).toBe(200); expect(retry.body.id).toBe(first.b…
+       |                          ^
+     82|     const bare = await api().post(`${API}/applications`).set(auth(t)).…
+     83|     expect(bare.status).toBe(409);                                    …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-002 duplicate application > five concurrent submits with one key produce exactly one row and one id
+AssertionError: expected 2 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 2
+
+ ❯ test/incidents.test.ts:90:52
+     88|     const o = await makeUser('owner'), t = await makeUser('tenant'); c…
+     89|     const rs = await Promise.all([1, 2, 3, 4, 5].map(() => api().post(…
+     90|     expect(new Set(rs.map((r) => r.body.id)).size).toBe(1);
+       |                                                    ^
+     91|     expect((await pool.query('SELECT count(*)::int c FROM applications…
+     92|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-002 duplicate application > a double-clicked visit request creates one visit
+AssertionError: expected [ …(3) ] to have a length of 1 but got 3
+
+- Expected
++ Received
+
+- 1
++ 3
+
+ ❯ test/incidents.test.ts:99:48
+     97|     const rs = await Promise.all([1, 2, 3].map(() => api().post(`${API…
+     98|     await snap('visits', 'SELECT id,status,scheduled_at FROM visits');
+     99|     expect(rs.filter((r) => r.status === 201)).toHaveLength(1);
+       |                                                ^
+    100|     expect((await pool.query('SELECT count(*)::int c FROM visits')).ro…
+    101|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-002 duplicate application > schema drift (INJECTED FAULT: database restored from a backup that lacks the unique index) > is detected by /ready, duplicates are cleaned with an audit trail, and the index can be restored
+AssertionError: expected 200 to be 503 // Object.is equality
+
+- Expected
++ Received
+
+- 503
++ 200
+
+ ❯ test/incidents.test.ts:118:28
+    116|       const ready = await api().get('/ready');
+    117|       console.log('[observed] /ready ->', ready.status, JSON.stringify…
+    118|       expect(ready.status).toBe(503); expect(ready.body.status).toBe('…
+       |                            ^
+    119| 
+    120|       await expect(pool.query("CREATE UNIQUE INDEX applications_open_u…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-003 rent payment mismatch > refuses payments above the outstanding balance, on paid installments, and when in-flight payments already cover it
+AssertionError: expected 201 to be 409 // Object.is equality
+
+- Expected
++ Received
+
+- 409
++ 201
+
+ ❯ test/incidents.test.ts:151:24
+    149|     const big = await pay(t, leaseId, sched[0].id, 99999, 'a');
+    150|     console.log('[observed] pay 99999 on a 1500 installment ->', big.s…
+    151|     expect(big.status).toBe(409); expect(big.body.error.code).toBe('ex…
+       |                        ^
+    152|     const p1 = await pay(t, leaseId, sched[0].id, 1500, 'b'); expect(p…
+    153|     const p2 = await pay(t, leaseId, sched[0].id, 1500, 'c');         …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-003 rent payment mismatch > a late "succeeded" callback for a payment the reconciler already expired is APPLIED and flagged, not dropped
+error: column "failure_reason" does not exist
+ ❯ ../../node_modules/pg-pool/index.js:45:11
+ ❯ snap test/incidents.test.ts:14:20
+     12| beforeEach(resetDb);
+     13| const snap = async (label: string, sql: string, params: unknown[] = []…
+     14|   const { rows } = await pool.query(sql, params);
+       |                    ^
+     15|   console.log(`[snapshot] ${label}: ${JSON.stringify(rows)}`);
+     16|   return rows;
+ ❯ test/incidents.test.ts:167:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-003 rent payment mismatch > legacy overlapping pending payments settle without over-crediting; the excess is audited; ledger reconciles
+AssertionError: expected '3000.00' to be '1500.00' // Object.is equality
+
+Expected: "1500.00"
+Received: "3000.00"
+
+ ❯ test/incidents.test.ts:183:33
+    181|     const inst = await snap('installment after two settlements', 'SELE…
+    182|     console.log('[observed] paid_amount =', inst[0].paid_amount, '(ins…
+    183|     expect(inst[0].paid_amount).toBe('1500.00');
+       |                                 ^
+    184|     const over = await snap('overpayment audit', "SELECT detail FROM a…
+    185|     expect(over).toHaveLength(1); expect(over[0].detail.excess).toBe('…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-004 document exposure > a deactivated account loses access immediately (live access token cannot download documents)
+AssertionError: expected 404 to be 204 // Object.is equality
+
+- Expected
++ Received
+
+- 204
++ 404
+
+ ❯ test/incidents.test.ts:207:24
+    205|     const off = await api().post(`${API}/auth/admin/users/${b.id}/deac…
+    206|     console.log('[observed] deactivate ->', off.status);
+    207|     expect(off.status).toBe(204);
+       |                        ^
+    208|     const after = await api().get(`${API}/documents/${d.id}/download`)…
+    209|     console.log('[observed] download with the old token after deactiva…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-004 document exposure > only admins can deactivate, never themselves
+AssertionError: expected 404 to be 403 // Object.is equality
+
+- Expected
++ Received
+
+- 403
++ 404
+
+ ❯ test/incidents.test.ts:221:98
+    219|   it('only admins can deactivate, never themselves', async () => {
+    220|     const { t, admin } = await withDoc();
+    221|     expect((await api().post(`${API}/auth/admin/users/${t.id}/deactiva…
+       |                                                                                                  ^
+    222|     expect((await api().post(`${API}/auth/admin/users/${admin.id}/deac…
+    223|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-004 document exposure > role changes take effect immediately (role is read from the database, not trusted from the token)
+AssertionError: expected 201 to be 403 // Object.is equality
+
+- Expected
++ Received
+
+- 403
++ 201
+
+ ❯ test/incidents.test.ts:229:145
+    227|     expect((await api().get(`${API}/documents/${d.id}/download`).set(a…
+    228|     await pool.query("UPDATE users SET role='tenant' WHERE id=$1", [o.…
+    229|     expect((await api().post(`${API}/properties`).set(auth(o)).send({ …
+       |                                                                                                                                                 ^
+    230|     expect((await api().get(`${API}/documents/${d.id}/download`).set(a…
+    231|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-005 failed lease workflow > a declined signature is recoverable: re-send, tenant signs the new request, lease activates
+AssertionError: expected 'declined' to be 'sent' // Object.is equality
+
+Expected: "sent"
+Received: "declined"
+
+ ❯ test/incidents.test.ts:277:42
+    275|     const resend = await api().post(`${API}/leases/${leaseId}/send-for…
+    276|     console.log('[observed] resend ->', resend.status, resend.body.sig…
+    277|     expect(resend.body.signature_status).toBe('sent');
+       |                                          ^
+    278|     const sign1 = await api().post(`${API}/sandbox/esign/${leaseId}/si…
+    279|     console.log('[observed] sandbox sign on 2nd request ->', JSON.stri…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-005 failed lease workflow > an out-of-order "signed" event cannot overturn a decline
+AssertionError: expected 200 to be 409 // Object.is equality
+
+- Expected
++ Received
+
+- 409
++ 200
+
+ ❯ test/incidents.test.ts:290:25
+    288|     const late = await hook('/webhooks/esign', { eventId: 'sig-late', …
+    289|     console.log('[observed] stale signed after declined ->', late.stat…
+    290|     expect(late.status).toBe(409);
+       |                         ^
+    291|     expect((await pool.query('SELECT signature_status FROM leases WHER…
+    292|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/15]⎯
+
+ FAIL  test/incidents.test.ts > INC-005 failed lease workflow > a lease whose term has already ended cannot be activated; the rejection is audited; nothing is written
+AssertionError: expected 201 to be 409 // Object.is equality
+
+- Expected
++ Received
+
+- 409
++ 201
+
+ ❯ test/incidents.test.ts:303:22
+    301|     const r = await api().post(`${API}/leases/${lease.id}/activate`).s…
+    302|     console.log('[observed] activate past-term lease ->', r.status, r.…
+    303|     expect(r.status).toBe(409); expect(r.body.error.code).toBe('lease_…
+       |                      ^
+    304|     expect((await pool.query('SELECT count(*)::int c FROM rent_schedul…
+    305|     expect((await pool.query('SELECT status FROM leases WHERE id=$1', …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/15]⎯
+
+ Test Files  1 failed (1)
+      Tests  15 failed | 3 passed (18)
+   Start at  15:26:49
+   Duration  19.70s (transform 677ms, setup 0ms, collect 1.93s, tests 15.07s, environment 0ms, prepare 249ms)
+

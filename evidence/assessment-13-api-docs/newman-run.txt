@@ -4,101 +4,106 @@ PropertySphere API
 
 □ Journey (automated)
 └ 00 init: unique run id & dates
-  GET http://localhost:4202/health [200 OK, 941B, 70ms]
+  GET http://localhost:4205/health [200 OK, 941B, 49ms]
   √  status is 200
 
 └ 01 login owner
-  POST http://localhost:4202/api/v1/auth/login [200 OK, 1.36kB, 299ms]
+  POST http://localhost:4205/api/v1/auth/login [200 OK, 1.36kB, 253ms]
   √  status is 200
 
 └ 02 register tenant
-  POST http://localhost:4202/api/v1/auth/register [201 Created, 1.39kB, 176ms]
+  POST http://localhost:4205/api/v1/auth/register [201 Created, 1.39kB, 105ms]
   √  status is 201
 
 └ 03 login unrelated tenant
-  POST http://localhost:4202/api/v1/auth/login [200 OK, 1.37kB, 145ms]
+  POST http://localhost:4205/api/v1/auth/login [200 OK, 1.37kB, 108ms]
   √  status is 200
 
 └ 04 refresh rotates; old token then rejected
-  POST http://localhost:4202/api/v1/auth/refresh [200 OK, 1.36kB, 31ms]
+  POST http://localhost:4205/api/v1/auth/refresh [200 OK, 1.36kB, 19ms]
   √  status is 200
 
 └ 05 create property
-  POST http://localhost:4202/api/v1/properties [201 Created, 1.26kB, 46ms]
+  POST http://localhost:4205/api/v1/properties [201 Created, 1.26kB, 29ms]
   √  status is 201
 
 └ 06 create unit
-  POST http://localhost:4202/api/v1/properties/794feb4e-5e2c-442b-ba4a-a1c64c23c5e4/units [201 Created, 1.16kB, 34ms]
+  POST http://localhost:4205/api/v1/properties/04128a77-462b-4d5c-91ae-4db13d6c86b9/units [201 Created, 1.16kB, 27ms]
   √  status is 201
 
 └ 07 create draft listing
-  POST http://localhost:4202/api/v1/units/a5e6aa79-c3e1-4ee3-95d9-c12839cca1e4/listings [201 Created, 1.27kB, 35ms]
+  POST http://localhost:4205/api/v1/units/49696a5e-7115-455e-8437-89eccb415e04/listings [201 Created, 1.27kB, 25ms]
   √  status is 201
 
 └ 08 draft is NOT searchable
-  GET http://localhost:4202/api/v1/listings?q=Postman 2BR mx5wetel [200 OK, 971B, 29ms]
+  GET http://localhost:4205/api/v1/listings?q=Postman 2BR mx5ykvnp [200 OK, 971B, 24ms]
   √  status is 200
   √  no results
 
 └ 09 publish listing
-  POST http://localhost:4202/api/v1/listings/c775459e-bf7a-4d63-9c01-554e9ce39971/status [200 OK, 1.27kB, 19ms]
+  POST http://localhost:4205/api/v1/listings/53167e23-395c-4fa3-b748-513cb479903d/status [200 OK, 1.27kB, 15ms]
   √  status is 200
 
 └ 10 search finds it (public, with radius)
-  GET http://localhost:4202/api/v1/listings?q=Postman 2BR mx5wetel&lat=30.26&lng=-97.74&radiusKm=25 [200 OK, 1.45kB, 20ms]
+  GET http://localhost:4205/api/v1/listings?q=Postman 2BR mx5ykvnp&lat=30.26&lng=-97.74&radiusKm=25 [200 OK, 1.45kB, 16ms]
   √  status is 200
   √  found with distance
 
 └ 11 anonymous inquiry
-  POST http://localhost:4202/api/v1/listings/c775459e-bf7a-4d63-9c01-554e9ce39971/inquiries [201 Created, 1.03kB, 17ms]
+  POST http://localhost:4205/api/v1/listings/53167e23-395c-4fa3-b748-513cb479903d/inquiries [201 Created, 1.03kB, 13ms]
   √  status is 201
 
 └ 12 tenant applies (does not create tenancy)
-  POST http://localhost:4202/api/v1/applications [201 Created, 1.33kB, 33ms]
+  POST http://localhost:4205/api/v1/applications [201 Created, 1.35kB, 28ms]
   √  status is 201
 
+└ 12b retry the SAME submit (Idempotency-Key) → original returned, 200 replay
+  POST http://localhost:4205/api/v1/applications [200 OK, 1.34kB, 11ms]
+  √  status is 200
+  √  same application
+
 └ 13 duplicate application → 409
-  POST http://localhost:4202/api/v1/applications [409 Conflict, 1.09kB, 14ms]
+  POST http://localhost:4205/api/v1/applications [409 Conflict, 1.09kB, 14ms]
   √  status is 409
   √  error code duplicate_application
 
 └ 14 lease from UNAPPROVED application → 409
-  POST http://localhost:4202/api/v1/leases [409 Conflict, 1.1kB, 14ms]
+  POST http://localhost:4205/api/v1/leases [409 Conflict, 1.1kB, 9ms]
   √  status is 409
   √  error code application_not_approved
 
 └ 15 approve without review → 409 (state machine)
-  POST http://localhost:4202/api/v1/applications/239e67e6-e0fb-4d4e-acbb-7b68a3418324/transition [409 Conflict, 1.07kB, 13ms]
+  POST http://localhost:4205/api/v1/applications/c942652e-3b07-49a4-a3d7-71822659468c/transition [409 Conflict, 1.07kB, 10ms]
   √  status is 409
   √  error code invalid_transition
 
 └ 16 under review
-  POST http://localhost:4202/api/v1/applications/239e67e6-e0fb-4d4e-acbb-7b68a3418324/transition [200 OK, 1.37kB, 26ms]
+  POST http://localhost:4205/api/v1/applications/c942652e-3b07-49a4-a3d7-71822659468c/transition [200 OK, 1.4kB, 41ms]
   √  status is 200
 
 └ 17 tenant cannot approve own application
-  POST http://localhost:4202/api/v1/applications/239e67e6-e0fb-4d4e-acbb-7b68a3418324/transition [404 Not Found, 1.05kB, 10ms]
+  POST http://localhost:4205/api/v1/applications/c942652e-3b07-49a4-a3d7-71822659468c/transition [404 Not Found, 1.05kB, 7ms]
   √  status is 404
 
 └ 18 approve
-  POST http://localhost:4202/api/v1/applications/239e67e6-e0fb-4d4e-acbb-7b68a3418324/transition [200 OK, 1.36kB, 21ms]
+  POST http://localhost:4205/api/v1/applications/c942652e-3b07-49a4-a3d7-71822659468c/transition [200 OK, 1.4kB, 13ms]
   √  status is 200
 
 └ 19 prepare draft lease
-  POST http://localhost:4202/api/v1/leases [201 Created, 1.37kB, 25ms]
+  POST http://localhost:4205/api/v1/leases [201 Created, 1.39kB, 17ms]
   √  status is 201
 
 └ 20 activate before signature → 409
-  POST http://localhost:4202/api/v1/leases/635b1572-87c5-4a3f-a51c-e9e7ecc5d8b8/activate [409 Conflict, 1.08kB, 14ms]
+  POST http://localhost:4205/api/v1/leases/2d659327-89c2-4a42-bc6f-4b34cd91acdd/activate [409 Conflict, 1.08kB, 9ms]
   √  status is 409
   √  error code contract_incomplete
 
 └ 21 send for signature (sandbox)
-  POST http://localhost:4202/api/v1/leases/635b1572-87c5-4a3f-a51c-e9e7ecc5d8b8/send-for-signature [200 OK, 1.37kB, 18ms]
+  POST http://localhost:4205/api/v1/leases/2d659327-89c2-4a42-bc6f-4b34cd91acdd/send-for-signature [200 OK, 1.39kB, 11ms]
   √  status is 200
 
 └ 22 e-sign webhook with BAD signature → 401
-  POST http://localhost:4202/api/v1/webhooks/esign [401 Unauthorized, 1.06kB, 9ms]
+  POST http://localhost:4205/api/v1/webhooks/esign [401 Unauthorized, 1.06kB, 5ms]
   √  status is 401
 
 └ 23 e-sign webhook, valid HMAC → signed
@@ -106,7 +111,7 @@ PropertySphere API
   │ `Using "CryptoJS" is deprecated. Use "require('crypto-
   │ js')" instead.`
   └
-  POST http://localhost:4202/api/v1/webhooks/esign [200 OK, 962B, 22ms]
+  POST http://localhost:4205/api/v1/webhooks/esign [200 OK, 962B, 10ms]
   √  status is 200
   √  first delivery
 
@@ -115,36 +120,36 @@ PropertySphere API
   │ `Using "CryptoJS" is deprecated. Use "require('crypto-
   │ js')" instead.`
   └
-  POST http://localhost:4202/api/v1/webhooks/esign [200 OK, 961B, 13ms]
+  POST http://localhost:4205/api/v1/webhooks/esign [200 OK, 961B, 7ms]
   √  status is 200
   √  duplicate
 
 └ 25 activate → 201
-  POST http://localhost:4202/api/v1/leases/635b1572-87c5-4a3f-a51c-e9e7ecc5d8b8/activate [201 Created, 1.4kB, 43ms]
+  POST http://localhost:4205/api/v1/leases/2d659327-89c2-4a42-bc6f-4b34cd91acdd/activate [201 Created, 1.42kB, 22ms]
   √  status is 201
   √  active
 
 └ 26 activate again (retry) → 200 replay
-  POST http://localhost:4202/api/v1/leases/635b1572-87c5-4a3f-a51c-e9e7ecc5d8b8/activate [200 OK, 1.39kB, 18ms]
+  POST http://localhost:4205/api/v1/leases/2d659327-89c2-4a42-bc6f-4b34cd91acdd/activate [200 OK, 1.42kB, 11ms]
   √  status is 200
   √  replay
 
 └ 27 rent schedule (3 installments)
-  GET http://localhost:4202/api/v1/leases/635b1572-87c5-4a3f-a51c-e9e7ecc5d8b8/rent-schedule [200 OK, 1.46kB, 18ms]
+  GET http://localhost:4205/api/v1/leases/2d659327-89c2-4a42-bc6f-4b34cd91acdd/rent-schedule [200 OK, 1.46kB, 12ms]
   √  status is 200
   √  3 installments
 
 └ 28 create payment (Idempotency-Key)
-  POST http://localhost:4202/api/v1/payments [201 Created, 1.31kB, 21ms]
+  POST http://localhost:4205/api/v1/payments [201 Created, 1.36kB, 27ms]
   √  status is 201
 
 └ 29 replay same payment → 200 replay
-  POST http://localhost:4202/api/v1/payments [200 OK, 1.31kB, 20ms]
+  POST http://localhost:4205/api/v1/payments [200 OK, 1.35kB, 8ms]
   √  status is 200
   √  replay
 
 └ 30 same key, different amount → 409
-  POST http://localhost:4202/api/v1/payments [409 Conflict, 1.09kB, 18ms]
+  POST http://localhost:4205/api/v1/payments [409 Conflict, 1.09kB, 8ms]
   √  status is 409
   √  error code idempotency_mismatch
 
@@ -153,12 +158,12 @@ PropertySphere API
   │ `Using "CryptoJS" is deprecated. Use "require('crypto-
   │ js')" instead.`
   └
-  POST http://localhost:4202/api/v1/webhooks/payments [200 OK, 964B, 20ms]
+  POST http://localhost:4205/api/v1/webhooks/payments [200 OK, 964B, 9ms]
   √  status is 200
   √  mismatch
 
 └ 32 new payment, then provider confirms with right amount
-  POST http://localhost:4202/api/v1/payments [201 Created, 1.31kB, 16ms]
+  POST http://localhost:4205/api/v1/payments [201 Created, 1.36kB, 10ms]
   √  status is 201
 
 └ 33 payment webhook valid → applied
@@ -166,38 +171,38 @@ PropertySphere API
   │ `Using "CryptoJS" is deprecated. Use "require('crypto-
   │ js')" instead.`
   └
-  POST http://localhost:4202/api/v1/webhooks/payments [200 OK, 963B, 18ms]
+  POST http://localhost:4205/api/v1/webhooks/payments [200 OK, 963B, 9ms]
   √  status is 200
   √  applied
 
 └ 34 installment is paid
-  GET http://localhost:4202/api/v1/leases/635b1572-87c5-4a3f-a51c-e9e7ecc5d8b8/rent-schedule [200 OK, 1.46kB, 9ms]
+  GET http://localhost:4205/api/v1/leases/2d659327-89c2-4a42-bc6f-4b34cd91acdd/rent-schedule [200 OK, 1.46kB, 6ms]
   √  status is 200
   √  first paid
 
 └ 35 unrelated tenant cannot read the lease → 404
-  GET http://localhost:4202/api/v1/leases/635b1572-87c5-4a3f-a51c-e9e7ecc5d8b8 [404 Not Found, 1.04kB, 7ms]
+  GET http://localhost:4205/api/v1/leases/2d659327-89c2-4a42-bc6f-4b34cd91acdd [404 Not Found, 1.04kB, 6ms]
   √  status is 404
 
 └ 36 no token → 401
-  GET http://localhost:4202/api/v1/leases/635b1572-87c5-4a3f-a51c-e9e7ecc5d8b8 [401 Unauthorized, 1.06kB, 4ms]
+  GET http://localhost:4205/api/v1/leases/2d659327-89c2-4a42-bc6f-4b34cd91acdd [401 Unauthorized, 1.06kB, 4ms]
   √  status is 401
   √  error code unauthenticated
 
 └ 37 maintenance request
-  POST http://localhost:4202/api/v1/maintenance [201 Created, 1.26kB, 27ms]
+  POST http://localhost:4205/api/v1/maintenance [201 Created, 1.26kB, 19ms]
   √  status is 201
 
 └ 38 owner sees maintenance request
-  GET http://localhost:4202/api/v1/maintenance/f255c506-f9be-47cf-8da1-521df8bc08d9 [200 OK, 1.46kB, 17ms]
+  GET http://localhost:4205/api/v1/maintenance/0e2aecaf-36ec-4981-958a-5f7e89cc73e1 [200 OK, 1.46kB, 11ms]
   √  status is 200
 
 └ 39 analytics summary (200, or safe 503 if FastAPI is down)
-  GET http://localhost:4202/api/v1/analytics/properties/794feb4e-5e2c-442b-ba4a-a1c64c23c5e4/summary?from=2027-01-01&to=2027-03-31&propertyValue=300000 [200 OK, 2.52kB, 327ms]
+  GET http://localhost:4205/api/v1/analytics/properties/04128a77-462b-4d5c-91ae-4db13d6c86b9/summary?from=2027-01-01&to=2027-03-31&propertyValue=300000 [200 OK, 2.52kB, 243ms]
   √  200 or safe 503
 
 └ 40 OpenAPI document is served
-  GET http://localhost:4202/openapi.json [200 OK, 77.65kB, 8ms]
+  GET http://localhost:4205/openapi.json [200 OK, 81.83kB, 6ms]
   √  status is 200
   √  3.1
 
@@ -206,17 +211,17 @@ PropertySphere API
 ├─────────────────────────┼───────────────────┼──────────────────┤
 │              iterations │                 1 │                0 │
 ├─────────────────────────┼───────────────────┼──────────────────┤
-│                requests │                41 │                0 │
+│                requests │                42 │                0 │
 ├─────────────────────────┼───────────────────┼──────────────────┤
-│            test-scripts │                41 │                0 │
+│            test-scripts │                42 │                0 │
 ├─────────────────────────┼───────────────────┼──────────────────┤
 │      prerequest-scripts │                 5 │                0 │
 ├─────────────────────────┼───────────────────┼──────────────────┤
-│              assertions │                59 │                0 │
+│              assertions │                61 │                0 │
 ├─────────────────────────┴───────────────────┴──────────────────┤
-│ total run duration: 5.6s                                       │
+│ total run duration: 4.2s                                       │
 ├────────────────────────────────────────────────────────────────┤
-│ total data received: 90.2kB (approx)                           │
+│ total data received: 95.11kB (approx)                          │
 ├────────────────────────────────────────────────────────────────┤
-│ average response time: 42ms [min: 4ms, max: 327ms, s.d.: 69ms] │
+│ average response time: 30ms [min: 4ms, max: 253ms, s.d.: 53ms] │
 └────────────────────────────────────────────────────────────────┘

@@ -24,9 +24,9 @@ function forward(router: any, path: string, body: object, req: any, res: any, ne
 
 r.post('/sandbox/esign/:leaseId/sign', authenticate, requireRole('tenant'), wrap(async (req, res) => {
   const leaseId = parse(uuid, req.params.leaseId);
-  const l = (await pool.query('SELECT tenant_id FROM leases WHERE id=$1', [leaseId])).rows[0];
+  const l = (await pool.query('SELECT tenant_id, signature_attempt FROM leases WHERE id=$1', [leaseId])).rows[0];
   if (!l || l.tenant_id !== me(req).id) throw notFound('Lease'); // only the tenant on the lease can "sign"
-  await new Promise<void>((ok, bad) => forward(leasing, '/webhooks/esign', { eventId: `sbx-sign-${leaseId}`, leaseId, status: 'signed' }, req, res, (e: any) => (e ? bad(e) : ok())));
+  await new Promise<void>((ok, bad) => forward(leasing, '/webhooks/esign', { eventId: `sbx-sign-${leaseId}-${l.signature_attempt}`, leaseId, status: 'signed' }, req, res, (e: any) => (e ? bad(e) : ok())));
 }));
 
 r.post('/sandbox/payments/:ref/settle', authenticate, requireRole('tenant'), wrap(async (req, res) => {

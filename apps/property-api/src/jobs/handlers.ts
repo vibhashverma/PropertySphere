@@ -57,12 +57,12 @@ export const handlers: Record<string, Handler> = {
    */
   async 'payments.reconcile'() {
     const ttl = Number(process.env.PAYMENT_PENDING_TTL_MIN ?? 1440);
-    const exp = await pool.query("UPDATE payments SET status='failed' WHERE status='pending' AND created_at < now() - make_interval(mins => $1) RETURNING id", [ttl]);
+    const exp = await pool.query("UPDATE payments SET status='failed', failure_reason='expired' WHERE status='pending' AND created_at < now() - make_interval(mins => $1) RETURNING id", [ttl]);
     for (const x of exp.rows) await audit(pool, null, 'payment.expired', 'payment', x.id, { ttlMinutes: ttl });
     const mism = await pool.query(
-      `SELECT rs.id, rs.paid_amount, COALESCE(sum(p.amount),0) AS settled FROM rent_schedules rs
+      `SELECT rs.id, rs.paid_amount, COALESCE(sum(p.applied_amount),0) AS settled FROM rent_schedules rs
        LEFT JOIN payments p ON p.schedule_id=rs.id AND p.status='succeeded'
-       GROUP BY rs.id HAVING rs.paid_amount <> COALESCE(sum(p.amount),0)`);
+       GROUP BY rs.id HAVING rs.paid_amount <> COALESCE(sum(p.applied_amount),0)`);
     for (const m of mism.rows) {
       const flagged = await pool.query("SELECT 1 FROM audit_logs WHERE action='payment.reconcile_mismatch' AND entity_id=$1 AND detail->>'paid'=$2 AND detail->>'settled'=$3", [m.id, m.paid_amount, m.settled]);
       if (!flagged.rowCount) await audit(pool, null, 'payment.reconcile_mismatch', 'rent_schedule', m.id, { paid: m.paid_amount, settled: m.settled });

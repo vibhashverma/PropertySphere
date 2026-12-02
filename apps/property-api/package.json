@@ -16,7 +16,8 @@
     "start:prod": "node dist/server.js",
     "worker:prod": "node dist/jobs/worker.js",
     "migrate:prod": "node dist/db/migrate.js",
-    "seed:prod": "node dist/db/seed.js"
+    "seed:prod": "node dist/db/seed.js",
+    "db:dedupe-applications": "tsx --env-file=../../.env src/db/dedupe-cli.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

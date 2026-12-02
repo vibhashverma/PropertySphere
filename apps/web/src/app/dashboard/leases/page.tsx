@@ -56,6 +56,7 @@ export default function LeasesPage() {
           <div className="space-y-2">
             <div className="flex flex-wrap items-end gap-2">
               {l.status === 'draft' && <Button onClick={() => post(l.id, 'send-for-signature', 'Sent to e-signature sandbox')}>Send for signature</Button>}
+              {l.status === 'pending_signature' && l.signature_status === 'declined' && <Button onClick={() => post(l.id, 'send-for-signature', 'Signature request re-sent')}>Re-send for signature</Button>}
               {l.status === 'pending_signature' && <Button disabled={l.signature_status !== 'signed'} title={l.signature_status !== 'signed' ? 'Waiting for the tenant to sign' : ''} onClick={() => post(l.id, 'activate', 'Lease activated; rent schedule created')}>Activate</Button>}
               {l.status === 'active' && <Renew onRenew={(end) => post(l.id, 'renew', 'Renewal draft created', { newEndDate: end })} />}
               {['draft', 'pending_signature', 'active'].includes(l.status) && <ConfirmButton variant="danger" message="Terminate this lease?" onConfirm={() => post(l.id, 'terminate', 'Lease terminated', { reason: 'Terminated by manager' })}>Terminate</ConfirmButton>}

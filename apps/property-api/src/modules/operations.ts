@@ -44,20 +44,39 @@ r.post('/payments', authenticate, requireRole('tenant'), wrap(async (req, res) =
   const b = parse(paySchema, req.body); const u = me(req);
   const l = await leaseReadable(pool, u, b.leaseId);
   if (l.status !== 'active') throw conflict('lease_not_active', 'Payments are only accepted on active leases');
-  if (b.kind === 'rent') {
-    if (!b.scheduleId) throw new HttpError(400, 'validation_error', 'scheduleId required for rent');
-    const s = (await pool.query('SELECT 1 FROM rent_schedules WHERE id=$1 AND lease_id=$2', [b.scheduleId, b.leaseId])).rows[0];
-    if (!s) throw notFound('Rent schedule');
-  } else if (!(await pool.query('SELECT 1 FROM deposits WHERE lease_id=$1', [b.leaseId])).rows[0]) throw notFound('Deposit');
-  const providerRef = 'sbx_' + crypto.randomBytes(8).toString('hex');
-  const ins = await pool.query(
-    `INSERT INTO payments(lease_id,schedule_id,kind,amount,provider_ref,idempotency_key,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7)
-     ON CONFLICT (created_by, idempotency_key) DO NOTHING RETURNING *`, [b.leaseId, b.scheduleId ?? null, b.kind, b.amount, providerRef, key, u.id]);
-  if (ins.rows[0]) return void res.status(201).json({ ...ins.rows[0], replay: false });
-  const ex = (await pool.query('SELECT * FROM payments WHERE created_by=$1 AND idempotency_key=$2', [u.id, key])).rows[0];
-  if (ex.lease_id !== b.leaseId || Number(ex.amount) !== b.amount || ex.kind !== b.kind)
-    throw conflict('idempotency_mismatch', 'Idempotency-Key reused with a different request');
-  res.status(200).json({ ...ex, replay: true });
+  if (b.kind === 'rent' && !b.scheduleId) throw new HttpError(400, 'validation_error', 'scheduleId required for rent');
+  const out = await tx(async (c) => {
+    // Lock the thing being paid: concurrent payment requests for the same installment/deposit are serialized, so the
+    // "outstanding balance" computed below cannot be double-spent.
+    let outstanding: number;
+    if (b.kind === 'rent') {
+      const s = (await c.query('SELECT amount, paid_amount FROM rent_schedules WHERE id=$1 AND lease_id=$2 FOR UPDATE', [b.scheduleId, b.leaseId])).rows[0];
+      if (!s) throw notFound('Rent schedule');
+      outstanding = Number(s.amount) - Number(s.paid_amount);
+    } else {
+      const d = (await c.query('SELECT amount, status FROM deposits WHERE lease_id=$1 FOR UPDATE', [b.leaseId])).rows[0];
+      if (!d) throw notFound('Deposit');
+      outstanding = d.status === 'pending' ? Number(d.amount) : 0;
+    }
+    // idempotent replay is decided AFTER the lock so a concurrent twin sees the committed original
+    const ex = (await c.query('SELECT * FROM payments WHERE created_by=$1 AND idempotency_key=$2', [u.id, key])).rows[0];
+    if (ex) {
+      if (ex.lease_id !== b.leaseId || Number(ex.amount) !== b.amount || ex.kind !== b.kind) throw conflict('idempotency_mismatch', 'Idempotency-Key reused with a different request');
+      return { row: ex, replay: true };
+    }
+    const inflight = (await c.query(
+      `SELECT COALESCE(sum(amount),0) AS n FROM payments WHERE lease_id=$1 AND kind=$2 AND status='pending' AND schedule_id IS NOT DISTINCT FROM $3`, [b.leaseId, b.kind, b.scheduleId ?? null])).rows[0].n;
+    const available = Math.round((outstanding - Number(inflight)) * 100) / 100;
+    if (outstanding <= 0) throw conflict('already_paid', b.kind === 'rent' ? 'This installment is already paid' : 'The deposit is already paid');
+    if (b.amount > available + 1e-9) throw conflict('exceeds_outstanding', `Amount exceeds what is still payable (${available.toFixed(2)}, after payments already in progress)`);
+    if (b.kind === 'deposit' && Math.abs(b.amount - outstanding) > 1e-9) throw conflict('deposit_amount_mismatch', `The deposit must be paid in full (${outstanding.toFixed(2)})`);
+    const providerRef = 'sbx_' + crypto.randomBytes(8).toString('hex');
+    const ins = (await c.query(
+      `INSERT INTO payments(lease_id,schedule_id,kind,amount,provider_ref,idempotency_key,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [b.leaseId, b.scheduleId ?? null, b.kind, b.amount, providerRef, key, u.id])).rows[0];
+    return { row: ins, replay: false };
+  });
+  res.status(out.replay ? 200 : 201).json({ ...out.row, replay: out.replay });
 }));
 
 /** Sandbox payment-provider callback. Verified, de-duplicated by eventId, reconciled against the expected amount. */
@@ -69,22 +88,40 @@ r.post('/webhooks/payments', wrap(async (req, res) => {
     if (!ev.rows[0]) return 'duplicate';
     const p = (await c.query('SELECT * FROM payments WHERE provider_ref=$1 FOR UPDATE', [b.providerRef])).rows[0];
     if (!p) throw notFound('Payment');
-    if (p.status !== 'pending') return 'already_settled';
-    if (b.status === 'failed') { await c.query("UPDATE payments SET status='failed' WHERE id=$1", [p.id]); return 'failed'; }
+    // A payment the reconciler expired may still be settled by the provider later (money really moved): treat it as a LATE settlement.
+    const late = p.status === 'failed' && p.failure_reason === 'expired';
+    if (p.status === 'succeeded' || (p.status === 'failed' && !late)) return 'already_settled';
+    if (b.status === 'failed') {
+      if (late) return 'already_settled';
+      await c.query("UPDATE payments SET status='failed', failure_reason='provider_failed' WHERE id=$1", [p.id]);
+      return 'failed';
+    }
     if (Number(p.amount) !== b.amount) { // reconciliation mismatch: never apply money we cannot match
-      await c.query("UPDATE payments SET status='failed' WHERE id=$1", [p.id]);
-      await audit(c, null, 'payment.mismatch', 'payment', p.id, { expected: p.amount, received: b.amount });
+      if (!late) await c.query("UPDATE payments SET status='failed', failure_reason='amount_mismatch' WHERE id=$1", [p.id]);
+      await audit(c, null, 'payment.mismatch', 'payment', p.id, { expected: p.amount, received: b.amount, late });
       return 'mismatch';
     }
-    await c.query("UPDATE payments SET status='succeeded' WHERE id=$1", [p.id]);
+    // Credit at most what is still owed on the locked target; anything beyond that is recorded as an overpayment for a human to refund.
+    let applied: number; let owed: number;
     if (p.kind === 'rent') {
-      await c.query(
-        `UPDATE rent_schedules SET paid_amount=paid_amount+$2,
-           status=CASE WHEN paid_amount+$2 >= amount THEN 'paid' ELSE 'partial' END WHERE id=$1`, [p.schedule_id, p.amount]);
-    } else await c.query("UPDATE deposits SET status='held', updated_at=now() WHERE lease_id=$1", [p.lease_id]);
+      const s = (await c.query('SELECT amount, paid_amount FROM rent_schedules WHERE id=$1 FOR UPDATE', [p.schedule_id])).rows[0];
+      owed = Math.max(0, Math.round((Number(s.amount) - Number(s.paid_amount)) * 100) / 100);
+      applied = Math.min(Number(p.amount), owed);
+      if (applied > 0) await c.query(
+        `UPDATE rent_schedules SET paid_amount=paid_amount+$2, status=CASE WHEN paid_amount+$2 >= amount THEN 'paid' ELSE 'partial' END WHERE id=$1`, [p.schedule_id, applied]);
+    } else {
+      const d = (await c.query('SELECT status, amount FROM deposits WHERE lease_id=$1 FOR UPDATE', [p.lease_id])).rows[0];
+      owed = d.status === 'pending' ? Number(d.amount) : 0;
+      applied = Math.min(Number(p.amount), owed);
+      if (applied > 0) await c.query("UPDATE deposits SET status='held', updated_at=now() WHERE lease_id=$1", [p.lease_id]);
+    }
+    await c.query("UPDATE payments SET status='succeeded', failure_reason=NULL, applied_amount=$2 WHERE id=$1", [p.id, applied]);
+    const excess = Math.round((Number(p.amount) - applied) * 100) / 100;
+    if (excess > 0) await audit(c, null, 'payment.overpayment', 'payment', p.id, { scheduleId: p.schedule_id, owed: owed.toFixed(2), received: Number(p.amount).toFixed(2), excess: excess.toFixed(2) });
+    if (late) await audit(c, null, 'payment.late_settlement', 'payment', p.id, { amount: p.amount });
     const t = (await c.query('SELECT tenant_id FROM leases WHERE id=$1', [p.lease_id])).rows[0];
     await enqueue(c, 'notify', { userId: t.tenant_id, kind: 'payment.received', title: 'Payment received', body: `We received your ${p.kind} payment of ${p.amount}.`, dedupeKey: `payment:${p.id}:received` }, { dedupeKey: `job:payment:${p.id}:received` });
-    return 'applied';
+    return late ? 'applied_late' : 'applied';
   });
   res.json({ received: true, result });
 }));

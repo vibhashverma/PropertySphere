@@ -2,7 +2,7 @@
   "info": {
     "name": "PropertySphere API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Generated from the OpenAPI spec (56 paths) by `npm run docs:generate`. **Reference** folders hold one example request per endpoint (sign in first with \"POST /auth/login\", which stores {{accessToken}}). **Journey (automated)** is a self-contained scripted flow with assertions: `newman run … --folder \"Journey (automated)\"`. Payments / e-signature are SANDBOX integrations."
+    "description": "Generated from the OpenAPI spec (58 paths) by `npm run docs:generate`. **Reference** folders hold one example request per endpoint (sign in first with \"POST /auth/login\", which stores {{accessToken}}). **Journey (automated)** is a self-contained scripted flow with assertions: `newman run … --folder \"Journey (automated)\"`. Payments / e-signature are SANDBOX integrations."
   },
   "variable": [
     {
@@ -609,6 +609,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Idempotency-Key",
+                "value": "pm-app-{{run}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               },
@@ -639,6 +643,51 @@
                 "exec": [
                   "pm.test('status is 201', () => pm.response.to.have.status(201));",
                   "pm.collectionVariables.set('applicationId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12b retry the SAME submit (Idempotency-Key) → original returned, 200 replay",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Idempotency-Key",
+                "value": "pm-app-{{run}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{tenantToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/applications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "applications"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"unitId\":\"{{unitId}}\",\"desiredStart\":\"2027-01-01\",\"desiredEnd\":\"2027-03-31\",\"monthlyIncome\":5000}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('status is 200', () => pm.response.to.have.status(200));",
+                  "pm.test('same application', () => { const d = pm.response.json(); pm.expect(d.replay).to.eql(true); pm.expect(d.id).to.eql(pm.collectionVariables.get('applicationId')); });"
                 ]
               }
             }
@@ -2021,6 +2070,59 @@
               "event": []
             },
             {
+              "name": "POST /auth/admin/users/{id}/deactivate — Disable an account immediately",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/admin/users/{{id}}/deactivate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "admin",
+                    "users",
+                    "{{id}}",
+                    "deactivate"
+                  ]
+                },
+                "description": "Blocks login and refresh, revokes all refresh tokens, and — because every request re-checks the account in the database — invalidates live access tokens at once. An admin cannot deactivate themselves (409 `cannot_deactivate_self`)."
+              },
+              "event": []
+            },
+            {
+              "name": "POST /auth/admin/users/{id}/reactivate — Re-enable an account",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{accessToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/auth/admin/users/{{id}}/reactivate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "auth",
+                    "admin",
+                    "users",
+                    "{{id}}",
+                    "reactivate"
+                  ]
+                }
+              },
+              "event": []
+            },
+            {
               "name": "GET /auth/admin/audit — Recent audit log entries",
               "request": {
                 "method": "GET",
@@ -2656,7 +2758,8 @@
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"scheduledAt\": \"{{futureIso}}\"\n}"
-                }
+                },
+                "description": "Refused with `unit_not_available` while the unit is leased and `duplicate_visit` for an identical open request."
               },
               "event": []
             },
@@ -2726,6 +2829,10 @@
                 "method": "POST",
                 "header": [
                   {
+                    "key": "Idempotency-Key",
+                    "value": "{{$guid}}"
+                  },
+                  {
                     "key": "Content-Type",
                     "value": "application/json"
                   },
@@ -2747,7 +2854,7 @@
                   "mode": "raw",
                   "raw": "{\n  \"unitId\": \"{{unitId}}\",\n  \"desiredStart\": \"2027-01-01\",\n  \"desiredEnd\": \"2027-06-30\",\n  \"monthlyIncome\": 5000\n}"
                 },
-                "description": "Does NOT reserve the unit or create a tenancy. One open application per applicant per unit (`duplicate_application`)."
+                "description": "Does NOT reserve the unit or create a tenancy. One open application per applicant per unit (`duplicate_application`). Refused with `unit_not_available` when an active lease overlaps the requested period. Send an optional `Idempotency-Key`: a retry with the same key and body returns the ORIGINAL application (200, `replay:true`); same key with a different body → 409 `idempotency_mismatch`."
               },
               "event": []
             },
@@ -2907,7 +3014,8 @@
                     "{{leaseId}}",
                     "send-for-signature"
                   ]
-                }
+                },
+                "description": "Also the recovery path after a declined signature: re-sending starts a new attempt."
               },
               "event": []
             },
@@ -2932,7 +3040,7 @@
                     "activate"
                   ]
                 },
-                "description": "Atomic and idempotent. Requires: approved application (new leases), signed contract, and NO overlapping active lease on the unit (row lock + DB exclusion constraint). 201 on first activation, 200 with `replay:true` on retry. Creates rent schedule and deposit record."
+                "description": "Atomic and idempotent. Requires: approved application (new leases), signed contract, and NO overlapping active lease on the unit (row lock + DB exclusion constraint). 201 on first activation, 200 with `replay:true` on retry. Creates rent schedule and deposit record. Also refused with `lease_period_ended` when the term has already passed, and closes out competing open applications for the overlapping period. Every 409 rejection is written to the audit log (`lease.activation_rejected`)."
               },
               "event": []
             },
@@ -3114,7 +3222,7 @@
                   "mode": "raw",
                   "raw": "{\n  \"kind\": \"rent\",\n  \"leaseId\": \"{{leaseId}}\",\n  \"scheduleId\": \"{{scheduleId}}\",\n  \"amount\": 1500\n}"
                 },
-                "description": "Requires `Idempotency-Key`. Same key + same body → original payment (200, `replay:true`); same key + different body → 409. Money is applied only when the signed provider webhook arrives."
+                "description": "Requires `Idempotency-Key`. Same key + same body → original payment (200, `replay:true`); same key + different body → 409. Refused when the installment/deposit is already paid (`already_paid`), when the amount exceeds what is still payable after payments in progress (`exceeds_outstanding`), or when a deposit is not paid in full (`deposit_amount_mismatch`). Money is applied only when the signed provider webhook arrives."
               },
               "event": []
             }
@@ -3484,7 +3592,7 @@
                 "auth": {
                   "type": "noauth"
                 },
-                "description": "Signed like the e-sign webhook. Result is one of `applied`, `duplicate`, `already_settled`, `failed`, `mismatch` (amount differs from the expected payment → not applied, audited)."
+                "description": "Signed like the e-sign webhook. Result is one of `applied`, `applied_late` (provider settled a payment the reconciler had already expired — applied and audited), `duplicate`, `already_settled`, `failed`, `mismatch` (amount differs from the expected payment → not applied, audited). Credit is capped at what is still owed; any excess is audited as `payment.overpayment`."
               },
               "event": [
                 {

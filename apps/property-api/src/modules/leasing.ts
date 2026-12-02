@@ -17,6 +17,19 @@ export function managerScope(role: string, propAlias = 'p') {
   return 'FALSE';
 }
 
+/** True when no ACTIVE lease on the unit of this listing extends past the listing available date (same rule the search uses). */
+export async function listingAvailable(db: Q, listingId: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT NOT EXISTS (SELECT 1 FROM leases ls WHERE ls.unit_id=l.unit_id AND ls.status='active' AND ls.end_date >= l.available_from) AS ok FROM listings l WHERE l.id=$1`, [listingId]);
+  return rows[0]?.ok === true;
+}
+/** True when an ACTIVE lease overlaps [start,end] on the unit. */
+export async function unitBusyDuring(db: Q, unitId: string, start: string, end: string): Promise<boolean> {
+  const { rows } = await db.query(
+    `SELECT 1 FROM leases WHERE unit_id=$1 AND status='active' AND daterange(start_date,end_date,'[]') && daterange($2::date,$3::date,'[]') LIMIT 1`, [unitId, start, end]);
+  return rows.length > 0;
+}
+
 // ---------------- Inquiries ----------------
 r.post('/listings/:id/inquiries', wrap(async (req, res) => {
   const listingId = parse(uuid, req.params.id);
@@ -46,7 +59,10 @@ r.post('/listings/:id/visits', authenticate, requireRole('tenant'), wrap(async (
   const { scheduledAt } = parse(z.object({ scheduledAt: z.string().datetime() }), req.body);
   if (new Date(scheduledAt) <= new Date()) throw new HttpError(400, 'validation_error', 'Visit must be in the future');
   if (!(await pool.query("SELECT 1 FROM listings WHERE id=$1 AND status='published'", [listingId])).rows[0]) throw notFound('Listing');
-  const { rows } = await pool.query('INSERT INTO visits(listing_id,tenant_id,scheduled_at) VALUES ($1,$2,$3) RETURNING *', [listingId, me(req).id, scheduledAt]);
+  if (!(await listingAvailable(pool, listingId))) throw conflict('unit_not_available', 'This unit is currently leased');
+  const { rows } = await pool.query( // visits_open_uq: a double-click / retry cannot create a second identical visit
+    'INSERT INTO visits(listing_id,tenant_id,scheduled_at) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING *', [listingId, me(req).id, scheduledAt]);
+  if (!rows[0]) throw conflict('duplicate_visit', 'You already requested a visit at this time');
   res.status(201).json(rows[0]);
 }));
 r.get('/visits', authenticate, wrap(async (req, res) => {
@@ -72,17 +88,33 @@ r.post('/visits/:id/status', authenticate, wrap(async (req, res) => {
 r.post('/applications', authenticate, requireRole('tenant'), wrap(async (req, res) => {
   const b = parse(z.object({ unitId: uuid, desiredStart: date, desiredEnd: date, monthlyIncome: z.number().min(0), occupants: z.number().int().min(1).max(20).default(1) }), req.body);
   if (b.desiredEnd <= b.desiredStart) throw new HttpError(400, 'validation_error', 'desiredEnd must be after desiredStart');
-  const row = await tx(async (c) => {
+  const key = req.header('idempotency-key') ?? null;
+  if (key !== null && (key.length < 1 || key.length > 100)) throw new HttpError(400, 'validation_error', 'Idempotency-Key must be 1-100 characters');
+  const uid = me(req).id;
+  const sameRequest = (a: any) => a.unit_id === b.unitId && a.desired_start === b.desiredStart && a.desired_end === b.desiredEnd && Number(a.monthly_income) === b.monthlyIncome;
+  const out = await tx(async (c) => {
+    if (key) { // a retry of an already-accepted request returns the ORIGINAL result, even if the unit has since been leased
+      const ex = (await c.query('SELECT * FROM applications WHERE applicant_id=$1 AND idempotency_key=$2', [uid, key])).rows[0];
+      if (ex) { if (!sameRequest(ex)) throw conflict('idempotency_mismatch', 'Idempotency-Key reused with a different request'); return { row: ex, replay: true }; }
+    }
     const l = (await c.query("SELECT id FROM listings WHERE unit_id=$1 AND status='published'", [b.unitId])).rows[0];
     if (!l) throw new HttpError(409, 'unit_not_available', 'Unit has no published listing');
-    const ins = await c.query( // partial unique index (unit_id, applicant_id) makes duplicates impossible even under races
-      `INSERT INTO applications(unit_id,listing_id,applicant_id,desired_start,desired_end,monthly_income,occupants) VALUES ($1,$2,$3,$4,$5,$6,$7)
-       ON CONFLICT DO NOTHING RETURNING *`, [b.unitId, l.id, me(req).id, b.desiredStart, b.desiredEnd, b.monthlyIncome, b.occupants]);
-    if (!ins.rows[0]) throw conflict('duplicate_application', 'You already have an open application for this unit');
-    await c.query('INSERT INTO application_history(application_id,actor_id,to_status) VALUES ($1,$2,$3)', [ins.rows[0].id, me(req).id, 'submitted']);
-    return ins.rows[0];
+    if (await unitBusyDuring(c, b.unitId, b.desiredStart, b.desiredEnd)) throw conflict('unit_not_available', 'The unit is already leased for part of the requested period');
+    const ins = await c.query( // partial unique indexes (open application per applicant+unit; idempotency key) make duplicates impossible even under races
+      `INSERT INTO applications(unit_id,listing_id,applicant_id,desired_start,desired_end,monthly_income,occupants,idempotency_key) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT DO NOTHING RETURNING *`, [b.unitId, l.id, uid, b.desiredStart, b.desiredEnd, b.monthlyIncome, b.occupants, key]);
+    if (!ins.rows[0]) {
+      if (key) { // lost a race with a concurrent request carrying the same key: its row is committed by now
+        const ex = (await c.query('SELECT * FROM applications WHERE applicant_id=$1 AND idempotency_key=$2', [uid, key])).rows[0];
+        if (ex) return { row: ex, replay: true };
+      }
+      throw conflict('duplicate_application', 'You already have an open application for this unit');
+    }
+    await c.query('INSERT INTO application_history(application_id,actor_id,to_status) VALUES ($1,$2,$3)', [ins.rows[0].id, uid, 'submitted']);
+    return { row: ins.rows[0], replay: false };
   });
-  res.status(201).json(row);
+  const { idempotency_key: _k, ...row } = out.row;
+  res.status(out.replay ? 200 : 201).json({ ...row, replay: out.replay });
 }));
 r.get('/applications', authenticate, wrap(async (req, res) => {
   const u = me(req);
@@ -168,9 +200,14 @@ r.post('/leases/:id/send-for-signature', authenticate, wrap(async (req, res) => 
   const out = await tx(async (c) => {
     await leaseWithAccess(c, req, id, 'manage');
     const l = (await c.query('SELECT * FROM leases WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    if (l.status === 'pending_signature' && l.signature_status === 'declined') { // recovery: a declined signature is not a dead end
+      const re = (await c.query("UPDATE leases SET signature_status='sent', signature_attempt=signature_attempt+1 WHERE id=$1 RETURNING *", [id])).rows[0];
+      await leaseEvent(c, id, me(req).id, 'pending_signature', 'pending_signature', `e-signature re-sent after declined signature (attempt ${re.signature_attempt})`);
+      return re;
+    }
     if (l.status === 'pending_signature') return l; // idempotent
     if (l.status !== 'draft') throw conflict('invalid_transition', `Lease is ${l.status}`);
-    const up = (await c.query("UPDATE leases SET status='pending_signature', signature_status='sent' WHERE id=$1 RETURNING *", [id])).rows[0];
+    const up = (await c.query("UPDATE leases SET status='pending_signature', signature_status='sent', signature_attempt=signature_attempt+1 WHERE id=$1 RETURNING *", [id])).rows[0];
     await leaseEvent(c, id, me(req).id, 'draft', 'pending_signature', 'sandbox e-signature requested');
     return up;
   });
@@ -190,8 +227,10 @@ r.post('/webhooks/esign', wrap(async (req, res) => {
   const dup = await tx(async (c) => {
     const ev = await c.query("INSERT INTO webhook_events(provider,event_id,payload) VALUES ('esign',$1,$2) ON CONFLICT DO NOTHING RETURNING 1", [b.eventId, JSON.stringify(b)]);
     if (!ev.rows[0]) return true;
-    const l = (await c.query('SELECT status FROM leases WHERE id=$1 FOR UPDATE', [b.leaseId])).rows[0];
+    const l = (await c.query('SELECT status, signature_status FROM leases WHERE id=$1 FOR UPDATE', [b.leaseId])).rows[0];
     if (!l || l.status !== 'pending_signature') throw conflict('invalid_state', 'Lease not awaiting signature');
+    // only an OUTSTANDING request can be answered: a late/out-of-order event must not overturn a decline or re-sign a signed lease
+    if (l.signature_status !== 'sent') throw conflict('invalid_state', `Signature request is already ${l.signature_status}`);
     await c.query('UPDATE leases SET signature_status=$2 WHERE id=$1', [b.leaseId, b.status]);
     await leaseEvent(c, b.leaseId, null, 'pending_signature', 'pending_signature', `sandbox signature ${b.status}`);
     return false;
@@ -217,7 +256,9 @@ export { monthlyDueDates };
  */
 r.post('/leases/:id/activate', authenticate, wrap(async (req, res) => {
   const id = parse(uuid, req.params.id);
-  const out = await tx(async (c) => {
+  let out;
+  try {
+   out = await tx(async (c) => {
     const pre = (await c.query('SELECT unit_id FROM leases WHERE id=$1', [id])).rows[0];
     if (!pre) throw notFound('Lease');
     await requireManage(c, me(req), pre.unit_id);
@@ -228,6 +269,8 @@ r.post('/leases/:id/activate', authenticate, wrap(async (req, res) => {
     if (l.signature_status !== 'signed') throw conflict('contract_incomplete', 'Contract signature step is not complete');
     const a = (await c.query('SELECT status FROM applications WHERE id=$1', [l.application_id])).rows[0];
     if (!l.renewed_from && (!a || a.status !== 'approved')) throw conflict('application_not_approved', 'Application is not approved');
+    const today = (await c.query('SELECT current_date::text AS d')).rows[0].d as string;
+    if (l.end_date < today) throw conflict('lease_period_ended', 'The lease term has already ended; prepare a new lease with current dates');
     const ov = (await c.query(
       `SELECT id FROM leases WHERE unit_id=$1 AND status='active' AND id<>$2 AND daterange(start_date,end_date,'[]') && daterange($3::date,$4::date,'[]') LIMIT 1`,
       [l.unit_id, id, l.start_date, l.end_date])).rows[0];
@@ -238,9 +281,24 @@ r.post('/leases/:id/activate', authenticate, wrap(async (req, res) => {
     if (Number(l.deposit_amount) > 0) await c.query('INSERT INTO deposits(lease_id,amount) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, l.deposit_amount]);
     await leaseEvent(c, id, me(req).id, 'pending_signature', 'active');
     await audit(c, req, 'lease.activate', 'lease', id);
+    // INC-001: the unit is no longer available for this period -> close out competing open applications (and any lease drafts built on them)
+    const comp = (await c.query(
+      `SELECT id, applicant_id, status FROM applications WHERE unit_id=$1 AND id IS DISTINCT FROM $2 AND status IN ('submitted','under_review','approved')
+         AND daterange(desired_start,desired_end,'[]') && daterange($3::date,$4::date,'[]') FOR UPDATE`, [l.unit_id, l.application_id, l.start_date, l.end_date])).rows;
+    for (const x of comp) {
+      await c.query("UPDATE applications SET status='rejected', decision_reason='The unit was leased to another applicant for an overlapping period' WHERE id=$1", [x.id]);
+      await c.query("INSERT INTO application_history(application_id,from_status,to_status,reason) VALUES ($1,$2,'rejected','unit leased to another applicant (lease ' || $3::text || ')')", [x.id, x.status, id]);
+      const dl = await c.query("UPDATE leases SET status='terminated' WHERE application_id=$1 AND status IN ('draft','pending_signature') RETURNING id", [x.id]);
+      for (const d of dl.rows) await leaseEvent(c, d.id, null, 'draft', 'terminated', 'unit leased to another applicant');
+      await enqueue(c, 'notify', { userId: x.applicant_id, kind: 'application.rejected', title: 'Application update: rejected', body: 'The unit was leased to another applicant for an overlapping period.', dedupeKey: `application:${x.id}:rejected` }, { dedupeKey: `job:application:${x.id}:rejected` });
+    }
     await enqueue(c, 'notify', { userId: l.tenant_id, kind: 'lease.activated', title: 'Your lease is now active', body: `Lease starting ${l.start_date} is active. Your rent schedule is available.`, dedupeKey: `lease:${id}:activated` }, { dedupeKey: `job:lease:${id}:activated` });
     return { lease: up, replay: false };
-  });
+   });
+  } catch (e) { // failed activations leave a durable, queryable trail (the transaction itself rolled back)
+    if (e instanceof HttpError && e.status === 409) await audit(pool, req, 'lease.activation_rejected', 'lease', id, { code: e.code, message: e.message }).catch(() => {});
+    throw e;
+  }
   res.status(out.replay ? 200 : 201).json({ ...out.lease, replay: out.replay });
 }));
 
