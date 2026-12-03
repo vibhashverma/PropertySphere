@@ -82,7 +82,7 @@ jobs:
       - run: pytest -q
       - name: Correctness + performance benchmark
         run: python benchmark.py | tee benchmark.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with: { name: analytics-benchmark, path: apps/property-analytics/benchmark.txt }
 
   web:
@@ -138,7 +138,7 @@ jobs:
         run: npx playwright test
         working-directory: apps/web
         env: { SHOTS_DIR: ../../ci-screenshots }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-artifacts
