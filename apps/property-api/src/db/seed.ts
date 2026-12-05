@@ -1,8 +1,8 @@
-/** Synthetic demo data only. All accounts use the password below. Idempotent for users; skips if properties exist. */
+/** Synthetic demo data only. All accounts share one password (DEMO_PASSWORD, default for local development only). Idempotent for users; skips if properties exist. */
 import bcrypt from 'bcryptjs';
 import pg from 'pg';
 
-export const DEMO_PASSWORD = 'Password123!';
+export const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'Password123!';
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const hash = bcrypt.hashSync(DEMO_PASSWORD, 10);
 
@@ -39,5 +39,5 @@ if ((await pool.query('SELECT 1 FROM properties LIMIT 1')).rowCount === 0) {
     }
   }
 }
-console.log('seeded. demo logins: owner@ broker@ fm@ admin@ tenant@ prospect@ demo.test /', DEMO_PASSWORD);
+console.log('seeded. demo logins: owner@ broker@ fm@ admin@ tenant@ prospect@ demo.test', process.env.DEMO_PASSWORD ? '(password from DEMO_PASSWORD)' : '/ ' + DEMO_PASSWORD);
 await pool.end();

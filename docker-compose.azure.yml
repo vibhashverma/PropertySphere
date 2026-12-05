@@ -1,0 +1,44 @@
+# Single-VM demonstration deployment (Azure). Images are built on the host from this repository; Caddy terminates HTTPS.
+#   docker compose -f docker-compose.yml -f docker-compose.azure.yml --env-file .env.prod up -d --build --wait
+# This is a DEMO profile: payments and e-signature are SANDBOX simulations (SANDBOX_ENABLED=true), data is synthetic.
+# For a real production profile use docker-compose.prod.yml (registry images, sandbox off).
+services:
+  api:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    environment: { SANDBOX_ENABLED: "true", DOCS_ENABLED: "false" }
+  analytics:
+    build: { context: ., dockerfile: docker/analytics.Dockerfile }
+  web:
+    build: { context: ., dockerfile: docker/web.Dockerfile, args: { API_URL: "http://api:4000" } }
+  seed:
+    profiles: ["seed"]
+    image: ${REGISTRY:-propertysphere}/api:${IMAGE_TAG:-local}
+    command: ["node", "dist/db/seed.js"]
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?set DEMO_PASSWORD}
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    restart: "no"
+    networks: [backend]
+    read_only: true
+    cap_drop: [ALL]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN}
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: { web: { condition: service_healthy } }
+    networks: [frontend, edge]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  caddy_data:
+  caddy_config:
+networks:
+  edge: {}
