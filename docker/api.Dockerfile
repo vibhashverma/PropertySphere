@@ -27,6 +27,8 @@ COPY apps/property-api/package.json ./
 COPY database/migrations /app/database/migrations
 # Writable only where it must be: uploaded documents. Everything else can run on a read-only root filesystem.
 RUN mkdir -p /data/storage && chown -R node:node /data
+# The running service only needs `node`. Drop the package managers bundled with the base image (and their vulnerable dependencies).
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg /opt/yarn-*
 USER 1000:1000
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=3s --start-period=20s --retries=5 \

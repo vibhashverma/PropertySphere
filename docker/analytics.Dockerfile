@@ -4,9 +4,12 @@ FROM python:3.13-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 WORKDIR /srv
 COPY apps/property-analytics/requirements.txt ./
-# test-only packages (pytest, httpx) are not needed at runtime
-RUN grep -viE '^(pytest|httpx)==' requirements.txt > runtime-requirements.txt \
+# Debian security updates published after the base image was built.
+# test-only packages (pytest, httpx) are not needed at runtime; pip itself is removed afterwards (it bundles vulnerable libraries).
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+ && grep -viE '^(pytest|httpx)==' requirements.txt > runtime-requirements.txt \
  && pip install -r runtime-requirements.txt \
+ && pip uninstall -y pip \
  && useradd --system --uid 10001 --no-create-home app
 COPY apps/property-analytics/app ./app
 USER 10001
