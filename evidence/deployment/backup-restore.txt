@@ -1,0 +1,6 @@
+Backup and restore drill on the Azure VM (2026-12-05T23:26:03Z)
+2026-12-05T23:26:08Z backup ok: db-20261205T232607Z.dump (90698 bytes), storage-20261205T232607Z.tar.gz
+Restoring db-20261205T232607Z.dump into restore_check_20381
+live:     users=14 properties=11 units=14 listings=14 applications=8 leases=8 payments=15 audit=48 overlap_constraint=1
+restored: users=14 properties=11 units=14 listings=14 applications=8 leases=8 payments=15 audit=48 overlap_constraint=1
+RESTORE CHECK PASSED

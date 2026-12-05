@@ -9,6 +9,8 @@ Property listings, rental lifecycle & facility-management platform (Project 13).
 | Analytics / geospatial | Python 3.13, FastAPI, Pydantic | `apps/property-analytics` |
 | Database | PostgreSQL 18 (system of record) | `database/migrations` |
 
+Live demo (synthetic data, sandbox integrations): https://propertysphere-7b674f.koreacentral.cloudapp.azure.com · [Azure deployment notes](docs/deployment/azure.md)
+
 Status and honest limitations: [PROJECT_STATUS.md](PROJECT_STATUS.md) · decisions: [DECISIONS.md](DECISIONS.md) · API docs: [docs/api](docs/api/README.md) · workers: [apps/property-api/WORKERS.md](apps/property-api/WORKERS.md)
 
 ## Run WITHOUT Docker (Windows / macOS / Linux)

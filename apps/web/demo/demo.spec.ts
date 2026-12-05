@@ -8,7 +8,7 @@ import path from 'node:path';
  */
 const REPO = path.resolve(__dirname, '../../..');
 const API = 'http://localhost:4200';
-const read = (p: string) => fs.readFileSync(path.join(REPO, p), 'utf8').replace(/\x1b\[[0-9;]*m/g, '');
+const read = (p: string) => fs.readFileSync(path.join(REPO, p), 'utf8').replace(new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, 'g'), '');
 const run = Date.now().toString(36);
 
 // ---------- on-screen captions + visible cursor (re-created after every navigation) ----------
@@ -55,7 +55,7 @@ async function slide(page: Page, html: string, ms: number) {
   await page.waitForTimeout(Math.round(ms * 1.2));
   await page.unroute('**/__slide');
 }
-const num = (s: string, re: RegExp) => (s.match(re) ?? [, '?'])[1];
+const num = (s: string, re: RegExp) => s.match(re)?.[1] ?? '?';
 
 async function login(page: Page, email: string) {
   await page.goto('/login');

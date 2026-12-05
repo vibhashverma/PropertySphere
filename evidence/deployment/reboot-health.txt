@@ -1,0 +1,17 @@
+Reboot test (2026-12-05T23:27:32Z)
+ 23:27:37 up 0 min,  1 user,  load average: 0.93, 0.29, 0.10
+SERVICE     STATUS
+analytics   Up About a minute (healthy)
+api         Up About a minute (healthy)
+caddy       Up About a minute
+postgres    Up About a minute (healthy)
+web         Up About a minute (healthy)
+worker      Up About a minute (healthy)
+api /ready: {"status":"ready"}
+worker /ready: {"status":"ready"}
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       803Mi       2.5Gi        25Mi       784Mi       3.0Gi
+Swap:          4.0Gi          0B       4.0Gi
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/root        61G   13G   49G  21% /
+public https /login: 200

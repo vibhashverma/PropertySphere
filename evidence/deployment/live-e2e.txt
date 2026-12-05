@@ -1,0 +1,44 @@
+Live E2E against https://propertysphere-7b674f.koreacentral.cloudapp.azure.com  (2026-12-05T23:21:32Z)
+
+Running 2 tests using 1 worker
+
+  ok 1 e2e\rental-journey.spec.ts:19:1 › public search, validation and route protection (4.2s)
+  x  2 e2e\rental-journey.spec.ts:36:1 › full rental lifecycle through the UI, incl. capstone guard (41.6s)
+
+
+  1) e2e\rental-journey.spec.ts:36:1 › full rental lifecycle through the UI, incl. capstone guard ──
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByText('held')
+    Expected: visible
+    Timeout: 20000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByText('held') with timeout 20000ms
+      - waiting for getByText('held')
+
+
+      123 |   await expect(tp.getByText('Rent schedule')).toBeVisible();
+      124 |   await tp.getByRole('button', { name: 'Pay deposit (sandbox)' }).click();
+    > 125 |   await expect(tp.getByText('held')).toBeVisible();
+          |                                      ^
+      126 |   await tp.getByRole('button', { name: 'Pay (sandbox)' }).first().click();
+      127 |   await expect(tp.getByRole('row').nth(1).getByText('paid')).toBeVisible();
+      128 |   await shot(tp, 'rent-schedule');
+        at C:\Users\hp\Desktop\PropertySphere\apps\web\e2e\rental-journey.spec.ts:125:38
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\live\rental-journey-full-rental-e2e9b--the-UI-incl-capstone-guard\test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results\live\rental-journey-full-rental-e2e9b--the-UI-incl-capstone-guard\test-failed-2.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results\live\rental-journey-full-rental-e2e9b--the-UI-incl-capstone-guard\error-context.md
+
+  1 failed
+    e2e\rental-journey.spec.ts:36:1 › full rental lifecycle through the UI, incl. capstone guard ───
+  1 passed (47.5s)

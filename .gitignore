@@ -13,3 +13,8 @@ next-env.d.ts
 tsconfig.tsbuildinfo
 backups/
 demo-results
+
+# local/production env files (examples stay tracked)
+.env.*
+!.env.example
+!.env.docker.example

@@ -1,6 +1,9 @@
 # Docker, CI/CD and deployment (Assessments 09 · 10 · 11 · 14 prep)
 
-## What is verified vs not (read this first)
+## Update 2026-12-06
+Since this page was written, the images were built and run on an Azure VM ([azure.md](azure.md)) and the workflows ran on GitHub (current results in [PROJECT_STATUS.md](../../PROJECT_STATUS.md)). The table below records the earlier static verification.
+
+## What was verified before the first real run
 Docker is **not installed on the development machine**, so no image has been built and no container has run. What *was* verified:
 
 | Item | How | Result |

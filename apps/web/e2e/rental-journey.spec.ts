@@ -4,9 +4,10 @@ import fs from 'node:fs';
 // Full browser journey against the real stack (Next -> Express -> PostgreSQL). Uses synthetic data only.
 // Prereq: API on :4000 with a migrated + seeded dev DB (`npm run db:migrate && npm run db:seed`), web built (`npm run build`).
 const SHOTS = process.env.SHOTS_DIR;
+const PW = process.env.DEMO_PASSWORD || 'Password123!';
 const shot = async (p: Page, name: string) => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await p.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); } };
 
-async function login(page: Page, email: string, password = 'Password123!') {
+async function login(page: Page, email: string, password = PW) {
   await page.goto('/login');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(password);
@@ -67,7 +68,7 @@ test('full rental lifecycle through the UI, incl. capstone guard', async ({ page
   await page.goto('/register');
   await page.getByLabel('Full name').fill('Erin E2E');
   await page.getByLabel('Email').fill(tenantEmail);
-  await page.getByLabel('Password').fill('Password123!');
+  await page.getByLabel('Password').fill(PW);
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/dashboard/);
   await page.goto('/');
@@ -133,6 +134,12 @@ test('full rental lifecycle through the UI, incl. capstone guard', async ({ page
 
   // --- worker delivered notifications (outbox -> worker -> in-app)
   await tp.goto('/dashboard/notifications');
+  // the worker delivers asynchronously and the page does not live-refresh: reload until the last notification arrives
+  await expect(async () => {
+    await tp.reload();
+    await expect(tp.getByText('Your lease is now active')).toBeVisible({ timeout: 3000 });
+    await expect(tp.getByText('Payment received').first()).toBeVisible({ timeout: 3000 });
+  }).toPass({ timeout: 45_000 });
   await expect(tp.getByText('Application update: approved')).toBeVisible();
   await expect(tp.getByText('Your lease is now active')).toBeVisible();
   await expect(tp.getByText('Payment received').first()).toBeVisible();
@@ -148,7 +155,7 @@ test('full rental lifecycle through the UI, incl. capstone guard', async ({ page
   const other = await browser.newContext();
   const op = await other.newPage();
   await op.goto('/login');
-  await op.getByLabel('Email').fill('prospect@demo.test'); await op.getByLabel('Password').fill('Password123!');
+  await op.getByLabel('Email').fill('prospect@demo.test'); await op.getByLabel('Password').fill(PW);
   await op.getByRole('button', { name: 'Sign in' }).click();
   await expect(op).toHaveURL(/dashboard/);
   const status = await op.evaluate(async (id) => {

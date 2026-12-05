@@ -1,0 +1,8 @@
+Name
+-----------------------------------------------------------
+propertysphere-nsg
+propertysphere-vmVNET
+propertysphere-vmPublicIP
+propertysphere-vmVMNic
+propertysphere-vm
+propertysphere-vm_OsDisk_1_69e80888c2eb47f9a48cfd3b18b492a2

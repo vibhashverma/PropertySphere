@@ -1,0 +1,12 @@
+Live E2E run from the VM against https://propertysphere-7b674f.koreacentral.cloudapp.azure.com (2026-12-05T23:25:14Z), 3 consecutive runs
+
+Running 6 tests using 1 worker
+
+  ✓  1 e2e/rental-journey.spec.ts:19:1 › public search, validation and route protection (962ms)
+  ✓  2 e2e/rental-journey.spec.ts:36:1 › full rental lifecycle through the UI, incl. capstone guard (9.6s)
+  ✓  3 e2e/rental-journey.spec.ts:19:1 › public search, validation and route protection (902ms)
+  ✓  4 e2e/rental-journey.spec.ts:36:1 › full rental lifecycle through the UI, incl. capstone guard (9.7s)
+  ✓  5 e2e/rental-journey.spec.ts:19:1 › public search, validation and route protection (912ms)
+  ✓  6 e2e/rental-journey.spec.ts:36:1 › full rental lifecycle through the UI, incl. capstone guard (6.9s)
+
+  6 passed (30.9s)
