@@ -66,5 +66,9 @@ Remove everything **including data**: `az group delete -n propertysphere-rg`.
 From the developer PC some browser requests got no response within 20 s, although server logs showed they were answered in milliseconds.
 A 40+40 repeat of the search request later showed no stall, and the runs from the VM had none. The network path is the likely cause; it has not been proven.
 
+## Image updates
+The running instance was built from commit `4de2faa`. The later image hardening in `803f61d` (security updates, no bundled package managers)
+reaches it only after `git pull && dc up -d --build --wait` on the VM.
+
 ## Not covered
 No monitoring or alerting, no off-site backups, no login rate limiting, single VM (no redundancy), no staging environment, sandbox integrations only.

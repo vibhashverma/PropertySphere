@@ -31,7 +31,7 @@
 
 | Docker (3 Dockerfiles, Compose, Caddy HTTPS, health checks, private DB) | Base + Azure profile built and run on the Azure VM (2026-12-06), all services healthy. The registry-based `docker-compose.prod.yml` profile has not been run |
 
-| CI/CD (ci, security, delivery workflows) | Ran on GitHub. On commit 4de2faa: API, web, analytics and E2E jobs passed, Security passed, Lint failed (2 errors in the demo script, since fixed), Delivery failed (trivy-action version `0.28.0` does not resolve; not yet fixed), so no registry images, compose smoke test or pipeline deployment |
+| CI/CD (ci, security, delivery workflows) | All three pass on GitHub (commit 803f61d, 2026-12-06): lint/tests/E2E, security scans, image build + Trivy gate + push to GHCR, Compose smoke test. First Delivery runs failed (unresolvable scanner version, then fixable image vulnerabilities; both fixed). Staging and production deploy jobs are skipped (not configured); the Azure demo is deployed separately |
 
 | Git governance (protection script, PR/issue templates, CODEOWNERS placeholders, migration rules, Dependabot) | Repository on GitHub; Dependabot is opening pull requests; branch-protection script **not applied** |
 
