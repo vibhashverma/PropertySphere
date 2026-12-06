@@ -1,6 +1,6 @@
 # Azure deployment (demonstration instance)
 
-**URL:** https://propertysphere-7b674f.koreacentral.cloudapp.azure.com (deployed 2026-12-06, from commit `4de2faa`)
+**URL:** https://propertysphere-7b674f.koreacentral.cloudapp.azure.com (deployed 2026-12-06; rebuilt the same day from commit `975a4bb`)
 
 A demonstration deployment: **synthetic data, simulated (sandbox) payments and e-signature**. Not a production service.
 
@@ -67,8 +67,9 @@ From the developer PC some browser requests got no response within 20 s, althoug
 A 40+40 repeat of the search request later showed no stall, and the runs from the VM had none. The network path is the likely cause; it has not been proven.
 
 ## Image updates
-The running instance was built from commit `4de2faa`. The later image hardening in `803f61d` (security updates, no bundled package managers)
-reaches it only after `git pull && dc up -d --build --wait` on the VM.
+2026-12-06: the instance was rebuilt from commit `975a4bb` (image hardening from `803f61d`). Database backed up first; record counts
+unchanged; all services healthy; the three running images had no fixable HIGH/CRITICAL findings (Trivy 0.70.0). The restart step took 22 s.
+Previous images are kept on the VM as `propertysphere/<name>:previous`.
 
 ## Not covered
 No monitoring or alerting, no off-site backups, no login rate limiting, single VM (no redundancy), no staging environment, sandbox integrations only.
