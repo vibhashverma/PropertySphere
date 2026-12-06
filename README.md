@@ -2,14 +2,23 @@
 
 Property listings, rental lifecycle & facility-management platform (Project 13). Synthetic data and **sandbox** integrations only.
 
+## Live demo
+
+**https://propertysphere-7b674f.koreacentral.cloudapp.azure.com**
+
+| Demo ID | Password | Role |
+|---|---|---|
+| `owner@demo.test` | `OwnerDemo-1195e5aa` | Property owner |
+
+Shared public demo account: use synthetic data only. Payments and e-signature are sandbox simulations, nothing is legally binding or charged, and the data may be reset at any time.
+To try the tenant side, register a new account on the site. Details: [Azure deployment notes](docs/deployment/azure.md).
+
 | Service | Tech | Path |
 |---|---|---|
 | Web UI | Next.js (App Router), TypeScript, Tailwind, TanStack Query | `apps/web` |
 | Business API + worker | Node 22, Express, PostgreSQL (`pg`), zod | `apps/property-api` |
 | Analytics / geospatial | Python 3.13, FastAPI, Pydantic | `apps/property-analytics` |
 | Database | PostgreSQL 18 (system of record) | `database/migrations` |
-
-Live demo (synthetic data, sandbox integrations): https://propertysphere-7b674f.koreacentral.cloudapp.azure.com · [Azure deployment notes](docs/deployment/azure.md)
 
 Status and honest limitations: [PROJECT_STATUS.md](PROJECT_STATUS.md) · decisions: [DECISIONS.md](DECISIONS.md) · API docs: [docs/api](docs/api/README.md) · workers: [apps/property-api/WORKERS.md](apps/property-api/WORKERS.md)
 

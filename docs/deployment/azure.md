@@ -47,6 +47,11 @@ If your home IP changes, SSH is blocked until the rule is updated:
 Pause VM charges: `az vm deallocate -g propertysphere-rg -n propertysphere-vm` (disk and IP still bill).
 Remove everything **including data**: `az group delete -n propertysphere-rg`.
 
+## Public demo account
+`owner@demo.test` has its own password, published in the [README](../../README.md). The other demo accounts keep the private `DEMO_PASSWORD`.
+After a database reset and reseed, the owner account falls back to `DEMO_PASSWORD`, so set the published password again or update the README.
+To withdraw public access, change that account's password or deactivate it from the admin screen.
+
 ## Backup and restore
 - `scripts/azure-backup.sh`: `pg_dump -Fc` plus a documents archive, 7-day retention; cron at 21:30 UTC daily.
 - `scripts/azure-restore-check.sh`: restores the newest dump into a throw-away database and compares row counts and the overlap constraint.
